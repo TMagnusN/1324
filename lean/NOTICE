@@ -1,0 +1,24 @@
+Third-party Lean sources
+
+Copyright (c) 2026 G. Du
+https://github.com/math-optimization-problems/c30a-stanley-wilf-constant
+Licensed under Apache-2.0. Copies of the license appear in C30aV2/LICENSE
+and Av1324C30aLB/LICENSE.
+
+C30aV2/ contains excerpts of Defs, AscentInjective and GreedyDoubleInterleave
+from upper-bound-lean/ at b227b23e26819b0e8fba53c41370b9c02cdedbef. The
+sources retain the definitions, inversion lemmas, greedy projection and
+domino-fibre results. Unused results have been omitted.
+
+Av1324C30aLB/ is adapted from lower-bound-lean/Av1324C30aLB/ at
+4252e532c3b7e68a44d83e863c1b9caf77ea06ec. The target, leaf parameters,
+evaluation interval and compatibility details have been changed. The
+proof retains Du's analytic arguments and LP witnesses. New interval
+tables extend the direct enumeration to all 6,918 forests of size at
+most nine. Chunks, Savings, CertLast, CertSavings, ForestKeys, KeyData
+and CertMirror are additional modules for checking these tables.
+
+The StackBound/ formalization and the combined result in Solution.lean
+were prepared with AI assistance. They are independent of the upstream
+upper-bound certificate. The lower-bound theorem reuses the sources
+identified above. No submission to an external registry is implied.
