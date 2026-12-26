@@ -3,6 +3,7 @@
 Optional, standard library only. The authoritative checks are the Lean modules
 in Av1324C30aLB. Interval endpoints use the same scale as IntervalCore.lean.
 """
+import argparse
 from fractions import Fraction as F
 from functools import lru_cache
 from math import ceil, floor
@@ -10,9 +11,22 @@ from pathlib import Path
 import re
 from typing import NamedTuple
 
-ROOT = Path(__file__).resolve().parents[1] / "lean" / "Av1324C30aLB"
-SCALE = 100_000_000_000_000
-N = 10
+def read_inputs(root):
+    """Use the parameters in the Lean files and no precomputed witness values."""
+    def get(file, pattern):
+        text = (root / (file + ".lean")).read_text(encoding="utf8")
+        match = re.search(pattern, text)
+        if not match:
+            raise ValueError(f"missing parameter in {file}.lean")
+        return tuple(int(v) for v in match.groups())
+
+    def rational(name):
+        return F(*get("Parameters", rf"def {name} .*?\(\((\d+) : ℝ\) / (\d+)\)"))
+
+    scale, = get("IntervalCore", r"def S_INT : Int := (\d+)")
+    critical = get("CertSmallDualData", r"def qRhoIvData : Iv := \((\d+), (\d+)\)")
+    limit, = get("CertSmallCheck", r"F\.size ≤ (\d+) → ∀ k")
+    return scale, critical, limit, rational("qVal"), rational("vVal")
 
 
 def ceil_div(a, b):
@@ -50,9 +64,6 @@ def iv(x):
     return Iv(floor(x*SCALE), ceil(x*SCALE))
 
 
-ZERO, ONE = iv(0), iv(1)
-
-
 def convolution(a, b, degree):
     return [sum((a[j]*b[i-j] for j in range(i+1)), ZERO) for i in range(degree+1)]
 
@@ -64,8 +75,7 @@ def kernel_series(series, r, bseries, degree):
 
 
 def wl_kernel():
-    q = F(15371483, 125000000)
-    v = F(52233211, 20000000)
+    q, v = Q, V
     r = 1/(1-q)
     br = 1/(1-q*r)
     bser = [iv(br*(q*br)**j) for j in range(N+1)]
@@ -82,7 +92,7 @@ def wl_kernel():
 
 
 def dual_kernel():
-    q = Iv(18085763074788, 18085763074789)
+    q = Iv(*CRITICAL)
     r = ONE / (ONE-q)
     br = ONE / (ONE-q*r)
     bser = [br]
@@ -173,25 +183,36 @@ def generate():
 def read_groups(source, name, m):
     pattern = rf'def {name}R{m}_(\d+) : [^=]+:= forest(?:Ints|Locs)% "([^"]*)"'
     parts = re.findall(pattern, source)
-    if not parts or [int(k) for k, _ in parts] != list(range(len(parts))):
-        raise ValueError(f"missing or out-of-order blocks in {name} row {m}")
-    values = [int(x) for _, text in parts for x in text.split()]
+    if [int(k) for k, _ in parts] != list(range(len(parts))):
+        raise ValueError(f"nonconsecutive chunks in {name} row {m}")
+    flat = [int(value) for _, text in parts for value in text.split()]
     if name == "mirLocsData":
-        return list(zip(values[::2], values[1::2], strict=True))
-    return values
+        if len(flat) % 2:
+            raise ValueError("incomplete page index")
+        return list(zip(flat[::2], flat[1::2]))
+    return flat
+
+
+def check(root):
+    fields = ("y0TableData", "rhoTableData", "rhoMirTableData", "mirLocsData")
+    sources = {}
+    for key in fields:
+        file = "Forest" + key[0].upper() + key[1:] + "Page.lean"
+        sources[key] = (root / file).read_text(encoding="utf8")
+    total = 0
+    for m, y, rho, rho_mirror, locations in generate():
+        for key, values in zip(fields, (y, rho, rho_mirror, locations)):
+            if read_groups(sources[key], key, m) != values:
+                raise ValueError(f"disagreement at {key}, size {m}")
+        total += len(y)
+        print(f"size {m:2d}     {len(y):6d} forests    matched")
+    print(f"Reproduced all four tables for {total:,} forests.")
 
 
 if __name__ == "__main__":
-    keys = ["y0TableData", "rhoTableData", "rhoMirTableData", "mirLocsData"]
-    sources = []
-    for key in keys:
-        name = "Forest" + key[0].upper() + key[1:] + "Page.lean"
-        sources.append((ROOT / name).read_text(encoding="utf-8"))
-    total = 0
-    for m, *tables in generate():
-        for name, source, table in zip(keys, sources, tables, strict=True):
-            if read_groups(source, name, m) != table:
-                raise ValueError(f"disagreement at {name}, size {m}")
-        total += len(tables[0])
-        print(f"size {m}     {len(tables[0]):6d} forests    matched")
-    print(f"Reproduced all four tables for {total:,} forests.")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--lean", type=Path, default=Path(__file__).resolve().parents[1] / "lean")
+    root = parser.parse_args().lean / "Av1324C30aLB"
+    SCALE, CRITICAL, N, Q, V = read_inputs(root)
+    ZERO, ONE = iv(0), iv(1)
+    check(root)

@@ -20,12 +20,12 @@ theorem stanley_wilf :
     Tendsto (fun n : ℕ =>
       (Fintype.card {σ : Equiv.Perm (Fin n) // Avoids1324 σ} : ℝ) ^ (n : ℝ)⁻¹)
       atTop (𝓝 C30) ∧
-    (53783 / 5000 : ℝ) ≤ C30 ∧
+    (5379 / 500 : ℝ) ≤ C30 ∧
     C30 ≤ (6244981 / 500000 : ℝ) ∧
     ∀ n : ℕ, (Fintype.card {σ : Equiv.Perm (Fin n) // Avoids1324 σ} : ℝ) ≤ C30^n := by
   have h := interval_of_bounds (by norm_num) improved_upper
-      Av1324C30aLB.zVal_pos Av1324C30aLB.main_solution
-  rw [show Av1324C30aLB.zVal⁻¹ = (53783 / 5000 : ℝ) by norm_num [Av1324C30aLB.zVal]] at h
+      Av1324C30aLB.zActual_pos Av1324C30aLB.main_solution
+  rw [show Av1324C30aLB.zActual⁻¹ = (5379 / 500 : ℝ) by norm_num [Av1324C30aLB.zActual]] at h
   exact h
 
 /-- Both endpoints are strict improvements over the previous candidates. -/

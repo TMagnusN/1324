@@ -25,10 +25,10 @@ lemma cert_YRsmall_prefix : ∀ m ≤ 9, YRTabData m = YRsmallData.getD m [] := 
 
 -- One common denominator avoids a separate normalization of every ratio.
 private def evaluationNumerators : List Int :=
-  [125000000000, 138460816971, 150519953841, 163236861813, 175295998683, 187464764070, 204676441239, 225725116503]
+  [500000000000, 553730973291, 601957740561, 652815058773, 701041826043, 749707018470, 818539768119, 902717398263]
 
 private lemma evaluation_cast (k : Fin 8) :
-    ptsVal k = ((evaluationNumerators.getD k.val 0 : Int) : ℝ) / 109628517000 := by
+    ptsVal k = ((evaluationNumerators.getD k.val 0 : Int) : ℝ) / 438425157000 := by
   fin_cases k <;> norm_num [ptsVal, qVal, evaluationNumerators, List.getD]
 
 private lemma evaluation_pairs (k i : Fin 8) (h : k.val < i.val) :
@@ -56,7 +56,7 @@ private lemma evaluation_ratio (k i : Fin 8) (hk : k.val ≠ 0) (h : k.val < i.v
     ((ptsVal k / vVal) / (ptsVal i / vVal)) ^ 64 ≤
       (((lpParamsVal.tau_hi.getD k.val []).getD i.val 0 : Int) : ℝ) / S_REAL := by
   have hv : 0 < vVal := by unfold vVal; norm_num
-  have hd : (0 : ℝ) < 109628517000 := by norm_num
+  have hd : (0 : ℝ) < 438425157000 := by norm_num
   rw [cert_tau_pow k i hk h, div_div_div_cancel_right₀ hv.ne']
   apply intPowHi_sound (div_nonneg (evaluation_pos k).le (evaluation_pos i).le)
   rw [evaluation_cast k, evaluation_cast i, div_div_div_cancel_right₀ hd.ne']
@@ -76,7 +76,7 @@ lemma lpParamsVal_ok : LPParamsOk qVal vVal ptsVal lpParamsVal := by
   · intro i; fin_cases i <;> (dsimp only [ivMem, lpParamsVal, ptsVal, qVal, vVal, S_REAL, S_INT, List.getD]; norm_num)
   · intro i j hij
     rw [evaluation_cast i, evaluation_cast j,
-        div_lt_div_iff_of_pos_right (by norm_num : (0 : ℝ) < 109628517000)]
+        div_lt_div_iff_of_pos_right (by norm_num : (0 : ℝ) < 438425157000)]
     exact_mod_cast (evaluation_pairs i j hij).1
   · unfold lpParamsVal qVal vVal S_REAL S_INT; norm_num
   · unfold lpParamsVal qVal S_REAL S_INT; norm_num
@@ -84,7 +84,7 @@ lemma lpParamsVal_ok : LPParamsOk qVal vVal ptsVal lpParamsVal := by
   · intro k hk; fin_cases k <;> simp_all [ptsVal, lpParamsVal, qVal, vVal, S_REAL, S_INT] <;> norm_num
   · exact evaluation_ratio
 
-noncomputable def XFinalIvData : Iv := (115445619419990, 115445619419991)
+noncomputable def XFinalIvData : Iv := (115494162831764, 115494162831765)
 
 noncomputable def rhoLastVal : ℝ :=
   ((1 - qVal * ptsVal ⟨7, by omega⟩)⁻¹ / (1 - qVal * vVal)⁻¹) *

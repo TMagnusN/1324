@@ -9,8 +9,6 @@ namespace Av1324C30aLB
 
 set_option Elab.async false
 
-lemma cert_products : topProducts 10000000000 YsmallData YRsmallData = true := by decide +kernel
-
 noncomputable def topYCert10Right :=
   View.products 10 rlViews wlViews topEntry
 

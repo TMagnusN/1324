@@ -15,8 +15,10 @@ import Solution
 #print axioms StackBound.Strong.verified
 #print axioms StackBound.upper_all
 #print axioms Av1324C30aLB.prop_leaf_full
-#print axioms Av1324C30aLB.prop_sibling
-#print axioms Av1324C30aLB.sibling_gw_chain
+#print axioms Av1324C30aLB.prop_sibling_full
+#print axioms Av1324C30aLB.prop_sibling_third
+#print axioms Av1324C30aLB.Tilt.domino_jensen_contradiction
+#print axioms Av1324C30aLB.triple_gw_chain
 #print axioms Av1324C30aLB.cert_chain
 #print axioms Av1324C30aLB.prop_Zfinite_given_chain
 #print axioms Av1324C30aLB.cert_Zfinite_of_summable

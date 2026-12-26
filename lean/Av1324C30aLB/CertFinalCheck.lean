@@ -11,10 +11,10 @@ namespace Av1324C30aLB
 lemma cert_rhoLast_bounds : ivMem rhoLastVal rhoIvData ∧ 0 < rhoLastVal ∧ rhoLastVal < 1 := by
   unfold ivMem rhoLastVal rhoIvData ptsVal qVal vVal S_REAL S_INT; norm_num
 
-lemma tail_multiplier : ((2407319 : ℝ) / (10000000 : ℝ)) * rhoLastVal ^ 135 ≤ (YTailHiData : ℝ) / S_REAL := by
+lemma tail_multiplier : ((481583 : ℝ) / (2000000 : ℝ)) * rhoLastVal ^ 135 ≤ (YTailHiData : ℝ) / S_REAL := by
     have hpow := intPowHi_sound (le_of_lt cert_rhoLast_bounds.2.1) cert_rhoLast_bounds.1.2 135
-    have hKt_le : ((2407319 : ℝ) / (10000000 : ℝ)) ≤ (KtHiData : ℝ) / S_REAL := by unfold KtHiData S_REAL S_INT; norm_num
-    have hKt_nn : (0 : ℝ) ≤ ((2407319 : ℝ) / (10000000 : ℝ)) := by norm_num
+    have hKt_le : ((481583 : ℝ) / (2000000 : ℝ)) ≤ (KtHiData : ℝ) / S_REAL := by unfold KtHiData S_REAL S_INT; norm_num
+    have hKt_nn : (0 : ℝ) ≤ ((481583 : ℝ) / (2000000 : ℝ)) := by norm_num
     have hmul := mul_le_mul hKt_le hpow (pow_nonneg (le_of_lt cert_rhoLast_bounds.2.1) 135) (le_trans hKt_nn hKt_le)
     have hchk_yt : cdiv (KtHiData * intPowHi rhoIvData.2 135) S_INT ≤ YTailHiData := by decide +kernel
     have hS := S_REAL_pos
@@ -27,7 +27,7 @@ variable (cert_smallWL_sound : ForestWeightBounds)
 include cert_smallWL_sound
 
 lemma cert_Kt_tail_bound :
-    ∀ F : PlaneForest, 135 ≤ F.size → Y_pt (wCoeff qVal F) (1 - qVal)⁻¹ vVal ≤ (2407319 : ℝ) / 10000000 * rhoLastVal ^ F.size := by
+    ∀ F : PlaneForest, 135 ≤ F.size → Y_pt (wCoeff qVal F) (1 - qVal)⁻¹ vVal ≤ (481583 : ℝ) / 2000000 * rhoLastVal ^ F.size := by
   have hAPow := checkAPowTable_sound lpParamsVal_ok.2.2.2.2.2.2.2.2.1 cert_APow
   have hHHi := checkHHiTable_sound qVal_pos qVal_lt_half qVal_mul_vVal_lt_one rVal_lt_vVal ptsVal_zero ptsVal_rng lpParamsVal_ok hAPow cert_HHi
   have hSWL := cert_smallWL_sound
@@ -36,7 +36,7 @@ lemma cert_Kt_tail_bound :
     (fun F hF k => by rw [cert_YRsmall_prefix F.size hF]; exact hSWL.2.1 F (by omega) k)
     cert_lp_rows
   have hRhoPow := checkRhoPowLo_sound cert_rhoLast_bounds.1.1 cert_rhoPowLo
-  exact kt_tables_sound (DEN_Y := 10000000000) (Kt_num := 2407319) (Kt_den := 10000000) (Y_tail := (YTailHiData : ℝ) / S_REAL)
+  exact kt_tables_sound (DEN_Y := 10000000000) (Kt_num := 481583) (Kt_den := 2000000) (Y_tail := (YTailHiData : ℝ) / S_REAL)
     qVal_pos qVal_lt_half qVal_mul_vVal_lt_one ptsVal_zero
     (ptsVal_rng ⟨7, by omega⟩ (by simp)).1 (ptsVal_rng ⟨7, by omega⟩ (by simp)).2
     (fun F hF => by have h := hLP.1 F hF ⟨0, by omega⟩; rw [ptsVal_zero] at h; exact h)
@@ -93,7 +93,7 @@ theorem cert_envelope_margin (cert_smallRhoMir_sound : MirrorBounds) :
     · norm_num [lamVal, sample, hFun, rhoDom, rhoLastVal, ptsVal, qVal, vVal,
         lamOverRhoLoData, S_REAL, S_INT, List.getD]
   exact envelope_and_margin_sound (z := zVal) (q := qVal) (v := vVal) (rho_last := rhoLastVal)
-    (K_t := (2407319 : ℝ) / 10000000) (Y_tail := (YTailHiData : ℝ) / S_REAL)
+    (K_t := (481583 : ℝ) / 2000000) (Y_tail := (YTailHiData : ℝ) / S_REAL)
     (c_iv := cIvData) (X_final_iv := XFinalIvData) (DEN_Y := 10000000000) (Kt_hi := KtHiData) (Y_tail_hi := YTailHiData)
     (A_w := AWeightVal) (lam := lamVal) (mu_hi := muHiVal)
     (A_lo := A_loData) (A_hi := A_hiData) (mu_hi_int := mu_hi_intData) (lamOverRhoLo := lamOverRhoLoData)

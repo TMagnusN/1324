@@ -2,7 +2,7 @@
 -- Apache-2.0. This distribution uses new bound parameters and targets Lean 4.37.1. See NOTICE.
 module
 
-public import Av1324C30aLB.SmallForestCheck
+public import Av1324C30aLB.PackedColumns
 
 @[expose] public section
 
@@ -79,27 +79,6 @@ structure LPParams where
   c1_hi : List Int
   c2_lo : List Int
   tau_hi : List (List Int)
-
-/-- A column of nonnegative certificate data.  All semantic checks below
-are made on the extracted integers themselves. -/
-structure Column where
-  data : ℕ
-  deriving Inhabited
-
-def Column.atIndex (c : Column) (n : ℕ) : Int :=
-  Int.ofNat ((c.data >>> (64 * n)) &&& 0xffffffffffffffff)
-
-/-- Interval enclosures for successive powers of one ratio. -/
-structure BoundsColumn where
-  lo : Column
-  hi : Column
-  deriving Inhabited
-
-def BoundsColumn.atIndex (c : BoundsColumn) (n : ℕ) : Iv :=
-  (c.lo.atIndex n, c.hi.atIndex n)
-
-/-- A table of moment bounds, indexed by the size of a forest. -/
-abbrev MomentTable := ℕ → List Int
 
 def LPParamsOk (q v : ℝ) (pts : Fin 8 → ℝ) (P : LPParams) : Prop :=
   let r := (1 - q)⁻¹
@@ -389,10 +368,7 @@ private lemma sparse_foldl_eq_fin_sum {ws : List (Nat × Int)} (hbd : ∀ p ∈ 
 
 def checkLPFiniteJ (APow : List BoundsColumn) (a0 : BoundsColumn) (hk : Column)
     (wLo : List (Nat × Int)) (wcLo cRHi : Int) : Bool :=
-  (List.range 65).all fun j =>
-    let lhs := wLo.foldl (fun acc p => acc + p.2 * ((APow.getD p.1 default).atIndex j).1) (wcLo * S_INT)
-    let rhs := hk.atIndex j * S_INT + cRHi * (a0.atIndex j).2
-    rhs ≤ lhs
+  MomentPacking.check ⟨APow, a0, hk, wLo, wcLo, cRHi⟩
 
 def checkLPEntry (P : LPParams) (APow : List BoundsColumn) (HHi : List Column)
     (Yrow : List Int) (k : Nat) (e : LPEntry) : Bool :=
@@ -554,8 +530,8 @@ lemma checkLPEntry_sound {q v : ℝ} {pts : Fin 8 → ℝ} {P : LPParams}
       by_cases hj : j ≤ 64
       ·
         unfold checkLPFiniteJ at hfin_chk
-        simp only [List.all_eq_true, List.mem_range, decide_eq_true_eq] at hfin_chk
-        have hj_int := hfin_chk j (by omega)
+        have hj_int := MomentPacking.sound _ hfin_chk j (by unfold MomentPacking.slots; omega)
+        dsimp only at hj_int
         have ha0j := (hAPow ⟨0, by omega⟩ j hj).1; rw [hpts0] at ha0j
         have hLHS_le : H_kern q v pts k j + (((1 - q)⁻¹ - 1) * v / (v - (1 - q)⁻¹)) * ((e.R : ℝ) / (P.DEN_Y : ℝ)) * ((1 - q)⁻¹ / v) ^ j ≤
             ((((HHi.getD k.val default).atIndex j * S_INT + cRHi * ((APow.getD 0 default).atIndex j).2 : Int) : ℝ)) / (S_REAL * S_REAL) := by

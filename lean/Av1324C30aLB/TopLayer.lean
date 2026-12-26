@@ -7,12 +7,33 @@ public import Av1324C30aLB.SmallForestCheck
 @[expose] public section
 namespace Av1324C30aLB
 
-/-- At the last level the ratios multiply exactly. Check one product per
-forest split and evaluation point, instead of every pair of forests. -/
-def topProducts (D : Int) (Y R : List (List Int)) : Bool :=
-  (List.range 8).all fun k => (List.range 10).all fun j =>
-    (R.getD j []).getD k 0 * (Y.getD (9-j) []).getD k 0 ≤
-      (Y.getD 10 []).getD k 0 * D
+/-- The generating function of an appended node factors as a product.
+At every level only the shifted terms need pointwise checks. -/
+def rollProducts (D : Int) (Y R : List (List Int)) : Bool :=
+  (List.range 10).all fun m =>
+    (List.range 8).all fun k => (List.range (m+1)).all fun j =>
+      (R.getD j []).getD k 0 * (Y.getD (m-j) []).getD k 0 ≤
+        (Y.getD (m+1) []).getD k 0 * D
+
+def rawZero (a : WLNode) : Option Int :=
+  if 0 < a.fv.1 then some (cdiv ((a.fpts.getD 0 ivZero).2 * S_INT) a.fv.1) else none
+
+def checkRaw (w : List (List WLNode)) (ys : List (List Int)) (m : Nat) :=
+  (ys.getD m []).map some == (w.getD m []).map rawZero
+
+def checkScale (n : Nat) (large small : Int) (X Y : List (List Int)) : Bool :=
+  (List.range n).all fun i => (List.range 8).all fun k =>
+    (X.getD i []).getD k 0 * small ≤ (Y.getD i []).getD k 0 * large
+
+theorem scale_bound {n : Nat} {large small : Int} {X Y : List (List Int)}
+    (h : checkScale n large small X Y = true) (hl : 0 < large) (hs : 0 < small)
+    {i : Nat} (hi : i < n) (k : Fin 8) {val : ℝ}
+    (hu : val ≤ ((X.getD i []).getD k.val 0 : ℝ) / large) :
+    val ≤ ((Y.getD i []).getD k.val 0 : ℝ) / small := by
+  simp only [checkScale, List.all_eq_true, List.mem_range, decide_eq_true_eq] at h
+  apply hu.trans
+  rw [div_le_div_iff₀ (by exact_mod_cast hl) (by exact_mod_cast hs)]
+  exact_mod_cast h i hi k.val k.isLt
 
 /-- Only the distinguished evaluation is needed for the individual savings. -/
 def topEntry (a b : WLNode) : Option Int :=
@@ -41,7 +62,7 @@ private theorem restore_list {A : Type} {P : A → Int → Prop} {F : List A} {Y
     cases h with
     | cons hp hs => exact .cons (hp a rfl) (ih hs)
 
-theorem smallWL_fast_sound {q v : ℝ} {pts : Fin 8 → ℝ} {P : WLParams} {DEN_Y : Int}
+theorem smallWL_scaled_sound {q v : ℝ} {pts : Fin 8 → ℝ} {P : WLParams} {DEN_Y : Int}
     (hq0 : 0 < q) (hq1 : q < 1 / 2) (hqv : q * v < 1) (hrv : (1 - q)⁻¹ < v)
     (hpts0 : pts ⟨0, by omega⟩ = (1 - q)⁻¹)
     (hpts_rng : ∀ k : Fin 8, k.val ≠ 0 → (1 - q)⁻¹ < pts k ∧ pts k < v)
@@ -50,10 +71,10 @@ theorem smallWL_fast_sound {q v : ℝ} {pts : Fin 8 → ℝ} {P : WLParams} {DEN
     (hwl0 : wlTable.getD 0 [] = [wlNilNode])
     (hrl : ∀ m ≤ 9, checkRLTableStep P wlTable rlTable m = true)
     (hwl : ∀ m, 1 ≤ m → m ≤ 9 → checkWLTableStep wlTable rlTable m = true)
-    (hY : ∀ m ≤ 9, checkNodesYBound DEN_Y (wlTable.getD m []) (Ysmall.getD m []) = true)
+    (hbase : checkNodesYBound DEN_Y (wlTable.getD 0 []) (Ysmall.getD 0 []) = true)
     (hYR : ∀ m ≤ 9, checkNodesYBound DEN_Y (rlTable.getD m []) (YRsmall.getD m []) = true)
-    (hy0 : ∀ m ≤ 9, checkY0TableSmall wlTable y0Table m = true)
-    (hprod : topProducts DEN_Y Ysmall YRsmall = true)
+    (hy0 : ∀ m ≤ 9, checkRaw wlTable y0Table m = true)
+    (hprod : rollProducts DEN_Y Ysmall YRsmall = true)
     (htop : (y0Table.getD 10 []).map some = topEntries wlTable rlTable) :
     (∀ F : PlaneForest, F.size ≤ 10 → ∀ k : Fin 8,
       Y_pt (wCoeff q F) (pts k) v ≤ ((Ysmall.getD F.size []).getD k.val 0 : ℝ) / (DEN_Y : ℝ)) ∧
@@ -104,13 +125,6 @@ theorem smallWL_fast_sound {q v : ℝ} {pts : Fin 8 → ℝ} {P : WLParams} {DEN
       have hnd' : WLNodeOk q v pts ((9 - m) + 1) (wCoeff q F) nd := by
         rwa [show (9 - m) + 1 = 10 - m by omega]
       exact applyRWL_sound hq0 hq1 hqv hrv hpts0 hpts_rng hP (by omega) hnd'
-  have small : ∀ F : PlaneForest, F.size ≤ 9 → ∀ k : Fin 8,
-      Y_pt (wCoeff q F) (pts k) v ≤ ((Ysmall.getD F.size []).getD k.val 0 : ℝ) / (DEN_Y : ℝ) := by
-    intro F hsz k
-    rcases exists_of_forall₂_left (hmain F.size hsz).1 (mem_canonForests F) with ⟨nd, hmem, hnd⟩
-    have hall := List.all_eq_true.mp (hY F.size hsz) nd hmem
-    simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, List.mem_range] at hall
-    exact ypt_le_of_iv_check hD (hnd.2.2.2.1 k).1 ENNReal.toReal_nonneg hnd.2.1 hall.1 (hall.2 k.val k.isLt)
   have smallR : ∀ F : PlaneForest, F.size ≤ 9 → ∀ k : Fin 8,
       Y_pt (R_coeff q (wCoeff q F)) (pts k) v ≤ ((YRsmall.getD F.size []).getD k.val 0 : ℝ) / (DEN_Y : ℝ) := by
     intro F hsz k
@@ -118,75 +132,75 @@ theorem smallWL_fast_sound {q v : ℝ} {pts : Fin 8 → ℝ} {P : WLParams} {DEN
     have hall := List.all_eq_true.mp (hYR F.size hsz) nd hmem
     simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, List.mem_range] at hall
     exact ypt_le_of_iv_check hD (hnd.2.2.2.1 k).1 ENNReal.toReal_nonneg hnd.2.1 hall.1 (hall.2 k.val k.isLt)
-  refine ⟨?_, smallR, ?_⟩
-  · intro F hF k
-    by_cases hsz : F.size ≤ 9
-    · exact small F hsz k
-    have hs : F.size = 10 := by omega
-    rw [hs]
-    obtain rfl | ⟨L,C,rfl⟩ := PlaneForest.eq_nil_or_appendNode F
-    · simp at hs
-    rw [PlaneForest.size_appendNode] at hs
-    have heq : wCoeff q (L.appendNode C) = convENN (R_coeff q (wCoeff q L)) (wCoeff q C) :=
-      funext fun i => wCoeff_appendNode hq0 hq1 L C i
-    have prod : Y_pt (wCoeff q (L.appendNode C)) (pts k) v =
-        Y_pt (R_coeff q (wCoeff q L)) (pts k) v * Y_pt (wCoeff q C) (pts k) v := by
-      unfold Y_pt
-      rw [heq, evalS_convENN, evalS_convENN, ENNReal.toReal_mul, ENNReal.toReal_mul]
-      ring
-    rw [prod]
-    refine ratio_product hD (div_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg)
-      (div_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg)
-      (smallR L (by omega) k) (small C (by omega) k) ?_
-    simp only [topProducts, List.all_eq_true, List.mem_range, decide_eq_true_eq] at hprod
-    have hp := hprod k.val k.isLt L.size (by omega)
-    rwa [show 9 - L.size = C.size by omega] at hp
-  · intro m hm
-    by_cases hle6 : m ≤ 9
-    · have heq : y0Table.getD m [] =
-          (wlTable.getD m []).map (fun nd => cdiv ((nd.fpts.getD 0 ivZero).2 * S_INT) nd.fv.1) := by
-        have h := hy0 m hle6
-        unfold checkY0TableSmall at h
-        exact beq_iff_eq.mp h
-      rw [heq]
-      have hnodes_pos : ∀ nd ∈ wlTable.getD m [], 0 < nd.fv.1 := fun nd hmem => by
-        have hall := List.all_eq_true.mp (hY m hle6) nd hmem
-        simp only [Bool.and_eq_true, decide_eq_true_eq] at hall; exact hall.1
-      have hmem_f := (hmain m hle6).1
-      clear heq hrl hwl hYR hy0 hprod htop
-      generalize canonForests m = cf at hmem_f ⊢
-      generalize wlTable.getD m [] = wl_l at hmem_f hnodes_pos ⊢
-      induction hmem_f with
-      | nil => exact List.Forall₂.nil
-      | cons hnd _ ih =>
-        refine List.Forall₂.cons ?_ (ih fun nd h => hnodes_pos nd (List.mem_cons_of_mem _ h))
-        have hpos := hnodes_pos _ List.mem_cons_self
-        have h0 := (hnd.2.2.2.1 ⟨0, by omega⟩).1
-        rw [hpts0] at h0
-        exact ypt_le_cdiv_S h0 hnd.2.1 hpos ENNReal.toReal_nonneg
-    · have : m = 10 := by omega
-      subst m
-      refine restore_list ?_
-      rw [htop, topEntries, canonForests_succ 9]
-      refine forall₂_flatMap_range fun j hj => ?_
-      refine forall₂_flatMap (hmain j (by omega)).2 fun L a hL => ?_
-      refine forall₂_map (hmain (9-j) (by omega)).1 fun C b hC => ?_
-      intro y hy
-      unfold topEntry at hy
-      dsimp only at hy
-      split at hy
-      · rename_i hv
-        cases hy
-        have heq : wCoeff q (L.appendNode C) = convENN (R_coeff q (wCoeff q L)) (wCoeff q C) :=
-          funext fun i => wCoeff_appendNode hq0 hq1 L C i
-        have hL0 := (hL.2.2.2.1 ⟨0,by omega⟩)
-        have hC0 := (hC.2.2.2.1 ⟨0,by omega⟩)
-        rw [hpts0] at hL0 hC0
+  have regular : ∀ n ≤ 10, ∀ F : PlaneForest, F.size = n → ∀ k : Fin 8,
+      Y_pt (wCoeff q F) (pts k) v ≤ ((Ysmall.getD n []).getD k.val 0 : ℝ) / (DEN_Y : ℝ) := by
+    intro n
+    induction n using Nat.strong_induction_on with
+    | ind n ih =>
+      intro hn F hs k
+      by_cases h0 : n = 0
+      · rw [h0]
+        have he : F.size = 0 := by omega
+        rcases exists_of_forall₂_left (hmain 0 (by omega)).1
+          (by rw [← he]; exact mem_canonForests F) with ⟨nd, hmem, hnd⟩
+        have hall := List.all_eq_true.mp hbase nd hmem
+        simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, List.mem_range] at hall
+        exact ypt_le_of_iv_check hD (hnd.2.2.2.1 k).1 ENNReal.toReal_nonneg hnd.2.1 hall.1 (hall.2 k.val k.isLt)
+      obtain rfl | ⟨L,C,rfl⟩ := PlaneForest.eq_nil_or_appendNode F
+      · simp at hs; omega
+      rw [PlaneForest.size_appendNode] at hs
+      have heq : wCoeff q (L.appendNode C) = convENN (R_coeff q (wCoeff q L)) (wCoeff q C) :=
+        funext fun i => wCoeff_appendNode hq0 hq1 L C i
+      have prod : Y_pt (wCoeff q (L.appendNode C)) (pts k) v =
+          Y_pt (R_coeff q (wCoeff q L)) (pts k) v * Y_pt (wCoeff q C) (pts k) v := by
         unfold Y_pt
         rw [heq, evalS_convENN, evalS_convENN, ENNReal.toReal_mul, ENNReal.toReal_mul]
-        exact ypt_le_cdiv_S (ivMem_mulNonneg hL0.1 hC0.1 hL0.2 hC0.2)
-          (ivMem_mulNonneg hL.2.1 hC.2.1 hL.2.2.1 hC.2.2.1) hv
-          (mul_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg)
-      · contradiction
+        ring
+      rw [prod]
+      refine ratio_product hD (div_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg)
+        (div_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg)
+        (smallR L (by omega) k) (ih C.size (by omega) (by omega) C rfl k) ?_
+      simp only [rollProducts, List.all_eq_true, List.mem_range, decide_eq_true_eq] at hprod
+      have hp := hprod (n-1) (by omega) k.val k.isLt L.size (by omega)
+      rwa [show n - 1 - L.size = C.size by omega, show n - 1 + 1 = n by omega] at hp
+  refine ⟨fun F hF => regular _ hF F rfl, smallR, ?_⟩
+  intro m hm
+  by_cases hle6 : m ≤ 9
+  · refine restore_list ?_
+    have hr := beq_iff_eq.mp (hy0 m hle6)
+    rw [hr]
+    refine forall₂_map_right (hmain m hle6).1 fun F nd hnd y hy => ?_
+    unfold rawZero at hy
+    split at hy
+    · rename_i hv
+      cases hy
+      have hzero := (hnd.2.2.2.1 ⟨0,by omega⟩).1
+      rw [hpts0] at hzero
+      exact ypt_le_cdiv_S hzero hnd.2.1 hv ENNReal.toReal_nonneg
+    · contradiction
+  · have : m = 10 := by omega
+    subst m
+    refine restore_list ?_
+    rw [htop, topEntries, canonForests_succ 9]
+    refine forall₂_flatMap_range fun j hj => ?_
+    refine forall₂_flatMap (hmain j (by omega)).2 fun L a hL => ?_
+    refine forall₂_map (hmain (9-j) (by omega)).1 fun C b hC => ?_
+    intro y hy
+    unfold topEntry at hy
+    dsimp only at hy
+    split at hy
+    · rename_i hv
+      cases hy
+      have heq : wCoeff q (L.appendNode C) = convENN (R_coeff q (wCoeff q L)) (wCoeff q C) :=
+        funext fun i => wCoeff_appendNode hq0 hq1 L C i
+      have hL0 := (hL.2.2.2.1 ⟨0,by omega⟩)
+      have hC0 := (hC.2.2.2.1 ⟨0,by omega⟩)
+      rw [hpts0] at hL0 hC0
+      unfold Y_pt
+      rw [heq, evalS_convENN, evalS_convENN, ENNReal.toReal_mul, ENNReal.toReal_mul]
+      exact ypt_le_cdiv_S (ivMem_mulNonneg hL0.1 hC0.1 hL0.2 hC0.2)
+        (ivMem_mulNonneg hL.2.1 hC.2.1 hL.2.2.1 hC.2.2.1) hv
+        (mul_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg)
+    · contradiction
 
 end Av1324C30aLB

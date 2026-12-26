@@ -15,6 +15,8 @@ Av1324C30aLB/ is adapted from lower-bound-lean/Av1324C30aLB/ at
 target, the leaf estimates, the use of positive correlation, the finite
 forest and moment checks, and their numerical parameters. The sources
 marked Apache-2.0 retain that license. Both upstream licenses are included.
+The adapted Jensen argument in Av1324C30aLB/Tilt/ incorporates a correction
+for pairs of forest configurations.
 
 The numerical search builds on G. Du's approach and the comparison with
 N. Tiruviluamala's submission for problem 30a (PR 1504). The latter used

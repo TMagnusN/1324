@@ -1,12 +1,28 @@
 module
 
-public import Av1324C30aLB.GWFinite
+public import Av1324C30aLB.Harris
 public import Av1324C30aLB.PathProduct
 
 @[expose] public section
 
 namespace Av1324C30aLB
-namespace GWFinite
+
+/-- For every size cutoff, a nonnegative kernel bounded by the true kernel,
+exact below the cutoff, and satisfying finite covariance at every level. -/
+def GWApprox (z θ q : ℝ) : Prop :=
+  ∀ M : ℕ, ∃ (s : ∀ i : ℕ, Finset {S : PlaneForest // S.length = i})
+      (K : PlaneForest → PlaneForest → ℝ),
+    (∀ A B, 0 ≤ K A B) ∧
+    (∀ A B, K A B ≤ H_star z θ A B) ∧
+    (∀ A B : PlaneForest, A.size ≤ M → B.size ≤ M → K A B = H_star z θ A B) ∧
+    (∀ i (S : {S : PlaneForest // S.length = i}), S.val.size ≤ M → S ∈ s i) ∧
+    (∀ i, ∑ S ∈ s i, nuWeight q i S.val ≤ 1) ∧
+    (∀ i (A B : PlaneForest),
+      (∑ S ∈ s i, nuWeight q i S.val * K A S.val) *
+      (∑ S ∈ s i, nuWeight q i S.val * K S.val B) ≤
+      ∑ S ∈ s i, nuWeight q i S.val * (K A S.val * K S.val B))
+
+namespace GWApprox
 
 /-- A bound uniform in the finite subsets of each factor passes to the
 product of the full sums. This version works even for infinite sums. -/
@@ -26,19 +42,24 @@ private lemma exhaust {h : ℕ} {X : Fin h → Type}
 
 private abbrev Level (i : ℕ) := {S : PlaneForest // S.length = i}
 
-private lemma edge_le {z θ q : ℝ} (hθ : 0 < θ) (hq0 : 0 < q) (hq1 : q < 1/2)
+private lemma edge_le {z θ q : ℝ} {K : PlaneForest → PlaneForest → ℝ}
+    (hK : ∀ A B, 0 ≤ K A B) (hq0 : 0 < q) (hq1 : q < 1/2)
     {i j : ℕ} (s : Finset (Level i)) (t : Finset (Level j))
-    (E : Finset (Level i × Level j)) (sub : E ⊆ s ×ˢ t) :
+    (E : Finset (Level i × Level j)) (sub : E ⊆ s ×ˢ t)
+    (exactOn : ∀ p ∈ E, K p.1.val p.2.val = H_star z θ p.1.val p.2.val) :
     (∑ p ∈ E, ENNReal.ofReal (nuWeight q i p.1.val) *
       ENNReal.ofReal (nuWeight q j p.2.val) * ENNReal.ofReal (H_star z θ p.1.val p.2.val)) ≤
       ENNReal.ofReal (∑ x : s, ∑ y : t,
-        nuWeight q i x.val.val * nuWeight q j y.val.val * H_star z θ x.val.val y.val.val) := by
+        nuWeight q i x.val.val * nuWeight q j y.val.val * K x.val.val y.val.val) := by
+  refine Eq.trans_le (Finset.sum_congr rfl (g := fun p => ENNReal.ofReal (nuWeight q i p.1.val) *
+    ENNReal.ofReal (nuWeight q j p.2.val) * ENNReal.ofReal (K p.1.val p.2.val))
+    (fun p hp => by rw [exactOn p hp])) ?_
   refine (Finset.sum_le_sum_of_subset sub).trans_eq ?_
   rw [Finset.sum_product, s.sum_subtype (p := fun a => a ∈ s) (fun _ => Iff.rfl)]
   have hprod (x : s) (y : t) : 0 ≤ nuWeight q i x.val.val * nuWeight q j y.val.val :=
     mul_nonneg (nuWeight_nonneg hq0 hq1 _ _) (nuWeight_nonneg hq0 hq1 _ _)
   have hterm (x : s) (y : t) : 0 ≤ nuWeight q i x.val.val * nuWeight q j y.val.val *
-      H_star z θ x.val.val y.val.val := mul_nonneg (hprod x y) (H_star_nonneg hθ _ _)
+      K x.val.val y.val.val := mul_nonneg (hprod x y) (hK _ _)
   rw [ENNReal.ofReal_sum_of_nonneg fun x _ => Finset.sum_nonneg fun y _ => hterm x y]
   refine Finset.sum_congr rfl fun x _ => ?_
   rw [t.sum_subtype (p := fun a => a ∈ t) (fun _ => Iff.rfl),
@@ -54,7 +75,7 @@ private lemma cast_val {h : ℕ} (idx : Fin (h+1) → ℕ) (s : ∀ i, Finset (L
 
 /-- Each finite collection of edge terms fits inside one common forest
 restriction. The restricted paths inject into all paths. -/
-theorem chain {z θ q : ℝ} (fin : GWFinite z θ q) (hθ : 0 < θ)
+theorem chain {z θ q : ℝ} (fin : GWApprox z θ q) (_hθ : 0 < θ)
     (hq0 : 0 < q) (hq1 : q < 1/2) : GWChain z θ q := by
   classical
   intro h hh idx
@@ -74,18 +95,20 @@ theorem chain {z θ q : ℝ} (fin : GWFinite z θ q) (hθ : 0 < θ)
   rw [one_mul]
   let radius (i : Fin h) (p : E i) := max p.1.val.size p.2.val.size
   let M := Finset.univ.sup fun i => (t i).sup (radius i)
-  obtain ⟨s, cover, mass, corr⟩ := fin M
+  obtain ⟨s, K, hK, leK, exactK, cover, mass, corr⟩ := fin M
+  have small (i : Fin h) (p : E i) (hp : p ∈ t i) :
+      p.1.val.size ≤ M ∧ p.2.val.size ≤ M :=
+    max_le_iff.mp ((Finset.le_sup (f := radius i) hp).trans
+      (Finset.le_sup (f := fun j => (t j).sup (radius j)) (Finset.mem_univ i)))
   have sub (i : Fin h) : t i ⊆ s (idx i.castSucc) ×ˢ s (idx i.succ) := by
     intro p hp
-    have r : radius i p ≤ M :=
-      (Finset.le_sup (f := radius i) hp).trans
-        (Finset.le_sup (f := fun j => (t j).sup (radius j)) (Finset.mem_univ i))
-    exact Finset.mem_product.mpr ⟨cover _ _ (max_le_iff.mp r).1, cover _ _ (max_le_iff.mp r).2⟩
+    obtain ⟨a, b⟩ := small i p hp
+    exact Finset.mem_product.mpr ⟨cover _ _ a, cover _ _ b⟩
   let X (j : Fin (h+1)) := ↥(s (idx j))
   let w (j : Fin (h+1)) (x : X j) := nuWeight q (idx j) x.val.val
-  let g (i : Fin h) (x : X i.castSucc) (y : X i.succ) := H_star z θ x.val.val y.val.val
+  let g (i : Fin h) (x : X i.castSucc) (y : X i.succ) := K x.val.val y.val.val
   have hw (i) (x : X i) : 0 ≤ w i x := nuWeight_nonneg hq0 hq1 _ _
-  have hg (i) (x : X i.castSucc) (y : X i.succ) : 0 ≤ g i x y := H_star_nonneg hθ _ _
+  have hg (i) (x : X i.castSucc) (y : X i.succ) : 0 ≤ g i x y := hK _ _
   have hm (i) : ∑ x, w i x ≤ 1 := by
     unfold w X
     rw [Finset.sum_coe_sort (s (idx i)) (fun x => nuWeight q (idx i) x.val)]
@@ -103,7 +126,8 @@ theorem chain {z θ q : ℝ} (fin : GWFinite z θ q) (hθ : 0 < θ)
   have bound := ENNReal.ofReal_le_ofReal he
   rw [ENNReal.ofReal_prod_of_nonneg
     fun i _ => Finset.sum_nonneg fun x _ => Finset.sum_nonneg fun y _ => hp i x y] at bound
-  refine (Finset.prod_le_prod fun i _ => edge_le hθ hq0 hq1 _ _ _ (sub i)).trans (bound.trans ?_)
+  refine (Finset.prod_le_prod fun i _ => edge_le hK hq0 hq1 _ _ _ (sub i)
+    (fun p hp => exactK _ _ (small i p hp).1 (small i p hp).2)).trans (bound.trans ?_)
   let embed (t : ∀ j, X j) : allPaths := fun j => (t j).val
   have inj : Function.Injective embed := by
     intro x y e
@@ -111,13 +135,15 @@ theorem chain {z θ q : ℝ} (fin : GWFinite z θ q) (hθ : 0 < θ)
     exact Subtype.ext (congrFun e j)
   have le := tsum_comp_le_tsum_of_injective inj weight
   rw [tsum_fintype] at le
-  refine le_trans (le_of_eq ?_) le
+  refine le_trans ?_ le
   rw [ENNReal.ofReal_sum_of_nonneg fun _ _ =>
     mul_nonneg (Finset.prod_nonneg fun _ _ => hw _ _) (Finset.prod_nonneg fun _ _ => hg _ _ _)]
-  refine Finset.sum_congr rfl fun p _ => ?_
+  refine Finset.sum_le_sum fun p _ => ?_
   rw [ENNReal.ofReal_mul (Finset.prod_nonneg fun _ _ => hw _ _),
       ENNReal.ofReal_prod_of_nonneg fun _ _ => hw _ _,
       ENNReal.ofReal_prod_of_nonneg fun _ _ => hg _ _ _]
+  exact mul_le_mul_of_nonneg_left
+    (Finset.prod_le_prod fun _ _ => ENNReal.ofReal_le_ofReal (leK _ _)) zero_le
 
-end GWFinite
+end GWApprox
 end Av1324C30aLB

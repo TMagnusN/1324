@@ -3,10 +3,10 @@
 [Problem 30a](https://teorth.github.io/optimizationproblems/constants/30a.html) asks for the exponential growth rate of the number of permutations avoiding 1324. The Lean theorem [`stanley_wilf`](lean/Solution.lean) gives
 
 $$
-10.7566 = \frac{53783}{5000} \le C_{30} \le \frac{6244981}{500000} = 12.489962.
+10.758 = \frac{5379}{500} \le C_{30} \le \frac{6244981}{500000} = 12.489962.
 $$
 
-The exact value remains open. The lower bound exceeds the candidate in [PR #1504](https://github.com/teorth/optimizationproblems/pull/1504) by 0.0021.
+The exact value remains open. The lower bound exceeds the candidate in [PR #1504](https://github.com/teorth/optimizationproblems/pull/1504) by 0.0035.
 
 | Declaration in [Solution.lean](lean/Solution.lean) | Statement |
 | --- | --- |
@@ -30,7 +30,7 @@ On Windows, `./lean/replay.ps1 -FetchCache` runs the same checks. [Audit.lean](l
 
 ## Proof sources
 
-- **Lower bound** — [Leaf insertion](lean/Av1324C30aLB/Extended.lean), [sibling estimates](lean/Av1324C30aLB/LeafBounds.lean), [correlation](lean/Av1324C30aLB/CertChain.lean) and [divergence](lean/Av1324C30aLB/Divergence.lean). The [forest checks](lean/Av1324C30aLB/CertSmallCheck.lean) cover all 23,714 plane forests on at most 10 vertices. The [moment certificates](lean/Av1324C30aLB/CertLPRows.lean) cover sizes 10 through 134 at 8 points.
+- **Lower bound** — [Leaf insertion](lean/Av1324C30aLB/Extended.lean), [sibling estimates](lean/Av1324C30aLB/LeafBounds.lean), [correlation](lean/Av1324C30aLB/CertChain.lean), [paired entropy estimate](lean/Av1324C30aLB/Tilt/Jensen.lean) and [divergence](lean/Av1324C30aLB/Divergence.lean). The [forest checks](lean/Av1324C30aLB/CertSmallCheck.lean) cover all 23,714 plane forests on at most 10 vertices. The [moment certificates](lean/Av1324C30aLB/CertLPRows.lean) cover sizes 10 through 134 at 8 points.
 - **Upper bound** — [Double interleaving](lean/StackBound/Double.lean), [second moment](lean/StackBound/Moment.lean) and [stack certificate](lean/StackBound/Strong.lean). The kernel checks $384 \times 80^2 = 2{,}457{,}600$ inequalities.
 - **Limit** — [Limit.lean](lean/StackBound/Limit.lean) establishes convergence. [Interval.lean](lean/StackBound/Interval.lean) combines the upper estimate with divergence of the avoidance series.
 

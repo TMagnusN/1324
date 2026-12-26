@@ -3,6 +3,7 @@
 module
 
 public import Av1324C30aLB.CertChain
+public import Av1324C30aLB.Tilt.Jensen
 public import Av1324C30aLB.CertFinalCheck
 
 @[expose] public section
@@ -11,7 +12,7 @@ namespace Av1324C30aLB
 
 /-- The finite forest estimates imply divergence at every larger activity. -/
 theorem divergence (weights : ForestWeightBounds) (mirrors : MirrorBounds)
-    (z₁ : ℝ) (hz₁ : zVal < z₁) : ¬ Summable (fun n : ℕ => (avCount n : ℝ) * z₁ ^ n) := by
+    (z₁ : ℝ) (hz₁ : zActual < z₁) : ¬ Summable (fun n : ℕ => (avCount n : ℝ) * z₁ ^ n) := by
   intro hsum
   have hZ_fin := cert_Zfinite_of_summable hz₁ hsum
   obtain ⟨deltaF, rho_lo, hdelta_nn, hdeficit, hSmall_dens, hmargin⟩ :=
@@ -44,7 +45,10 @@ theorem divergence (weights : ForestWeightBounds) (mirrors : MirrorBounds)
     have hM_pos : 0 < (M_enn t0Val vVal T.mirror).toReal :=
       lt_of_lt_of_le hW_pos (ENNReal.toReal_mono hfinM (W_enn_le_M_enn qVal T.mirror vVal))
     exact ⟨hfinM, hM_pos, hM_all T⟩
-  exact domino_jensen_contradiction
+  exact Tilt.domino_jensen_contradiction (q := qVal) (v := vVal) (z := zVal) (zActual := zActual)
+    qVal_pos qVal_lt_half qVal_mul_vVal_lt_one rVal_lt_vVal
+    (by norm_num [Tilt.factor, Tilt.slope, qVal, vVal])
+    (by norm_num [zVal, zActual, Tilt.premium])
     (by unfold zVal; norm_num) (by unfold qVal vVal; norm_num) (by unfold qVal vVal; norm_num)
     hZ_fin AWeightVal lamVal muHiVal hA_nn hlam_rng (smallForestsFinset 10) deltaF rho_lo
     hdelta_nn hM_bound hExp_dens hSmall_dens hmargin
