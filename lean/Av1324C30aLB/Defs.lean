@@ -1,4 +1,5 @@
 -- Adapted from G. Du (2026), c30a-stanley-wilf-constant, 4252e532c3b7e68a44d83e863c1b9caf77ea06ec.
+-- Growth bounds are supplied by the common Stanley–Wilf limit module.
 -- Apache-2.0. This distribution uses new bound parameters and targets Lean 4.37.1. See NOTICE.
 module
 
@@ -27,11 +28,6 @@ instance instDecidableAvoids1324 {n : ℕ} (σ : Equiv.Perm (Fin n)) : Decidable
       @Fintype.decidableForallFintype _ _ (fun _ =>
         @Fintype.decidableForallFintype _ _ (fun _ =>
           inferInstance) _) _) _) _
-
-def TargetStatement : Prop :=
-  ∀ r : ℝ, 0 < r → r < (53767 : ℝ) / 5000 →
-    ∃ N : ℕ, ∀ n : ℕ, N ≤ n →
-      r ^ n ≤ (Fintype.card { σ : Equiv.Perm (Fin n) // Avoids1324 σ } : ℝ)
 
 def avCount (n : ℕ) : ℕ :=
   Fintype.card { σ : Equiv.Perm (Fin n) // Avoids1324 σ }
@@ -169,110 +165,6 @@ lemma bernoulli_ge {x : ℝ} (hx : 0 ≤ x) (n : ℕ) : 1 + (n : ℝ) * x ≤ (1
     rw [pow_succ, Nat.cast_succ]
     have hnx : 0 ≤ (n : ℝ) * x := mul_nonneg (Nat.cast_nonneg n) hx
     nlinarith
-
-theorem targetStatement_of_not_summable
-    (hns : ∀ z₁ : ℝ, (5000 : ℝ) / 53767 < z₁ → ¬ Summable (fun n : ℕ => (avCount n : ℝ) * z₁ ^ n)) :
-    TargetStatement := by
-  intro r hr hlt
-  set C : ℝ := (53767 : ℝ) / 5000
-  set r₁ : ℝ := (r + C) / 2
-  have h2r₁ : 2 * r₁ = r + C := by dsimp only [r₁]; ring
-  have hr_lt_r₁ : r < r₁ := by linarith
-  have hr₁_lt_C : r₁ < C := by linarith
-  have hr₁_pos : 0 < r₁ := by linarith
-  set z : ℝ := (5000 : ℝ) / 53767
-  have hCz : C * z = 1 := by norm_num [C, z]
-  have hz_lt_inv : z < 1 / r₁ := by
-    rw [lt_div_iff₀ hr₁_pos]
-    have : r₁ * z < C * z := by nlinarith
-    linarith
-  set z₁ : ℝ := (z + 1 / r₁) / 2
-  have hz_lt_z₁ : z < z₁ := by
-    have hdiff : z₁ - z = (1 / r₁ - z) / 2 := by dsimp only [z₁]; ring
-    exact sub_pos.mp (hdiff.symm ▸ div_pos (sub_pos.mpr hz_lt_inv) (by norm_num))
-  have hz₁_lt_inv : z₁ < 1 / r₁ := by
-    have hdiff : 1 / r₁ - z₁ = (1 / r₁ - z) / 2 := by dsimp only [z₁]; ring
-    exact sub_pos.mp (hdiff.symm ▸ div_pos (sub_pos.mpr hz_lt_inv) (by norm_num))
-  have hz₁_pos : 0 < z₁ := by
-    have : 0 < z := by norm_num [z]
-    linarith
-  have hr₁z₁_lt : r₁ * z₁ < 1 := by
-    have h1 := mul_lt_mul_of_pos_left hz₁_lt_inv hr₁_pos
-    rwa [mul_one_div_cancel (ne_of_gt hr₁_pos)] at h1
-  have hex : ∃ n₀ : ℕ, 1 ≤ n₀ ∧ r₁ ^ n₀ ≤ (avCount n₀ : ℝ) := by
-    by_contra hno
-    push Not at hno
-    have hle : ∀ n : ℕ, (avCount n : ℝ) * z₁ ^ n ≤ (r₁ * z₁) ^ n := by
-      intro n
-      cases n with
-      | zero =>
-        simp only [pow_zero, mul_one]
-        have hcard : avCount 0 = 1 := by
-          unfold avCount
-          have hsub : Subsingleton { σ : Equiv.Perm (Fin 0) // Avoids1324 σ } :=
-            ⟨fun a b => Subtype.ext (Subsingleton.elim a.1 b.1)⟩
-          let _ : Unique { σ : Equiv.Perm (Fin 0) // Avoids1324 σ } :=
-            uniqueOfSubsingleton ⟨revPerm 0, revPerm_avoids1324 0⟩
-          exact Fintype.card_unique
-        rw [hcard]; norm_num
-      | succ k =>
-        rw [mul_pow]
-        have hlt_k : (avCount (k + 1) : ℝ) < r₁ ^ (k + 1) := hno (k + 1) (Nat.succ_pos k)
-        exact mul_le_mul_of_nonneg_right (le_of_lt hlt_k) (pow_nonneg (le_of_lt hz₁_pos) _)
-    have hsum : Summable (fun n : ℕ => (avCount n : ℝ) * z₁ ^ n) :=
-      Summable.of_nonneg_of_le (fun n => by positivity) hle
-        (summable_geometric_of_lt_one (by positivity) hr₁z₁_lt)
-    exact hns z₁ hz_lt_z₁ hsum
-  rcases hex with ⟨n₀, hn₀_pos, hn₀_ge⟩
-  set eps : ℝ := r₁ / r - 1
-  have heps_pos : 0 < eps := by
-    have : 1 < r₁ / r := (one_lt_div hr).mpr hr_lt_r₁
-    dsimp only [eps]; linarith
-  obtain ⟨N0, hN0⟩ := exists_nat_gt (r₁ ^ n₀ / eps)
-  refine ⟨max N0 n₀, fun n hn => ?_⟩
-  have hN0_le : N0 ≤ n := le_trans (le_max_left _ _) hn
-  set q : ℕ := n / n₀
-  set rem : ℕ := n % n₀
-  have hdiv : q * n₀ + rem = n := by
-    rw [mul_comm]
-    exact Nat.div_add_mod n n₀
-  have hrem_lt : rem < n₀ := Nat.mod_lt n hn₀_pos
-  have hstep1 : (r₁ ^ n₀) ^ q ≤ (avCount n : ℝ) := by
-    have hnat : (avCount n₀) ^ q ≤ avCount n := by
-      rw [← hdiv]
-      exact avCount_pow_mul_le n₀ q rem
-    calc
-      (r₁ ^ n₀) ^ q ≤ ((avCount n₀ : ℝ)) ^ q := pow_le_pow_left₀ (by positivity) hn₀_ge q
-      _ = (((avCount n₀) ^ q : ℕ) : ℝ) := by push_cast; rfl
-      _ ≤ (avCount n : ℝ) := by exact_mod_cast hnat
-  have hr₁_ge_one : 1 ≤ r₁ := by
-    have hC5 : (5 : ℝ) < C := by norm_num [C]
-    linarith
-  have hrem_pow : r₁ ^ rem ≤ r₁ ^ n₀ := pow_le_pow_right₀ hr₁_ge_one (le_of_lt hrem_lt)
-  have hbern : r₁ ^ n₀ ≤ (r₁ / r) ^ n := by
-    have h1 : 1 + (n : ℝ) * eps ≤ (1 + eps) ^ n := bernoulli_ge (le_of_lt heps_pos) n
-    have h2 : 1 + eps = r₁ / r := by dsimp only [eps]; ring
-    rw [h2] at h1
-    have h3 : (N0 : ℝ) ≤ (n : ℝ) := by exact_mod_cast hN0_le
-    have h4 : r₁ ^ n₀ < (N0 : ℝ) * eps := (div_lt_iff₀ heps_pos).mp hN0
-    nlinarith
-  have hpow_n : r ^ n * r₁ ^ n₀ ≤ r₁ ^ n := by
-    have hmul : r ^ n * r₁ ^ n₀ ≤ r ^ n * (r₁ / r) ^ n :=
-      mul_le_mul_of_nonneg_left hbern (pow_nonneg (le_of_lt hr) n)
-    have hsimp : r ^ n * (r₁ / r) ^ n = r₁ ^ n := by
-      rw [← mul_pow, mul_div_cancel₀ _ (ne_of_gt hr)]
-    linarith
-  have hsplit : r₁ ^ n = (r₁ ^ n₀) ^ q * r₁ ^ rem := by
-    rw [← pow_mul, mul_comm n₀ q, ← pow_add, hdiv]
-  have hcomp : r ^ n * r₁ ^ n₀ ≤ (r₁ ^ n₀) ^ q * r₁ ^ n₀ := by
-    calc
-      r ^ n * r₁ ^ n₀ ≤ r₁ ^ n := hpow_n
-      _ = (r₁ ^ n₀) ^ q * r₁ ^ rem := hsplit
-      _ ≤ (r₁ ^ n₀) ^ q * r₁ ^ n₀ := mul_le_mul_of_nonneg_left hrem_pow (by positivity)
-  have hrn_le : r ^ n ≤ (r₁ ^ n₀) ^ q :=
-    le_of_mul_le_mul_right hcomp (pow_pos hr₁_pos n₀)
-  exact le_trans hrn_le hstep1
-
 
 inductive PNode where
   | node (children : List PNode)

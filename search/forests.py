@@ -1,9 +1,8 @@
-"""Recreate the small-forest integer data for the 10.7534 certificate.
+"""Recreate the small-forest integer data for the lower-bound certificate.
 
 Optional, standard library only. The authoritative checks are the Lean modules
 in Av1324C30aLB. Interval endpoints use the same scale as IntervalCore.lean.
 """
-from ast import literal_eval
 from fractions import Fraction as F
 from functools import lru_cache
 from math import ceil, floor
@@ -12,8 +11,8 @@ import re
 from typing import NamedTuple
 
 ROOT = Path(__file__).resolve().parents[1] / "lean" / "Av1324C30aLB"
-SCALE = 10**12
-N = 9
+SCALE = 100_000_000_000_000
+N = 10
 
 
 def ceil_div(a, b):
@@ -65,8 +64,8 @@ def kernel_series(series, r, bseries, degree):
 
 
 def wl_kernel():
-    q = F(1226773, 10000000)
-    v = F(327337, 125000)
+    q = F(15371483, 125000000)
+    v = F(52233211, 20000000)
     r = 1/(1-q)
     br = 1/(1-q*r)
     bser = [iv(br*(q*br)**j) for j in range(N+1)]
@@ -83,7 +82,7 @@ def wl_kernel():
 
 
 def dual_kernel():
-    q = Iv(180857630746, 180857630749)
+    q = Iv(18085763074788, 18085763074789)
     r = ONE / (ONE-q)
     br = ONE / (ONE-q*r)
     bser = [br]
@@ -172,24 +171,27 @@ def generate():
 
 
 def read_groups(source, name, m):
-    pattern = rf"def {name}R{m}_(\d+) : [^=]+:= (\[[^]]*\])"
+    pattern = rf'def {name}R{m}_(\d+) : [^=]+:= forest(?:Ints|Locs)% "([^"]*)"'
     parts = re.findall(pattern, source)
-    if [int(k) for k, _ in parts] != list(range(len(parts))):
-        raise ValueError(f"nonconsecutive chunks in {name} row {m}")
-    return [item for _, text in parts for item in literal_eval(text)]
+    if not parts or [int(k) for k, _ in parts] != list(range(len(parts))):
+        raise ValueError(f"missing or out-of-order blocks in {name} row {m}")
+    values = [int(x) for _, text in parts for x in text.split()]
+    if name == "mirLocsData":
+        return list(zip(values[::2], values[1::2], strict=True))
+    return values
 
 
 if __name__ == "__main__":
-    primal_source = (ROOT / "CertSmallWLData.lean").read_text(encoding="utf8")
-    dual_source = (ROOT / "CertSmallDualData.lean").read_text(encoding="utf8")
+    keys = ["y0TableData", "rhoTableData", "rhoMirTableData", "mirLocsData"]
+    sources = []
+    for key in keys:
+        name = "Forest" + key[0].upper() + key[1:] + "Page.lean"
+        sources.append((ROOT / name).read_text(encoding="utf-8"))
     total = 0
-    for m, y, rho, rho_mirror, locations in generate():
-        for source, key, values in ((primal_source, "y0TableData", y),
-                                    (dual_source, "rhoTableData", rho),
-                                    (dual_source, "rhoMirTableData", rho_mirror),
-                                    (dual_source, "mirLocsData", locations)):
-            if read_groups(source, key, m) != values:
-                raise ValueError(f"disagreement at {key}, size {m}")
-        total += len(y)
-        print(f"size {m}     {len(y):5d} forests    matched")
-    print(f"Reproduced all four final rows for {total:,} forests.")
+    for m, *tables in generate():
+        for name, source, table in zip(keys, sources, tables, strict=True):
+            if read_groups(source, name, m) != table:
+                raise ValueError(f"disagreement at {name}, size {m}")
+        total += len(tables[0])
+        print(f"size {m}     {len(tables[0]):6d} forests    matched")
+    print(f"Reproduced all four tables for {total:,} forests.")

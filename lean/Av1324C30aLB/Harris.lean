@@ -1,5 +1,6 @@
 -- Adapted from G. Du (2026), c30a-stanley-wilf-constant, 4252e532c3b7e68a44d83e863c1b9caf77ea06ec.
 -- Apache-2.0. This distribution uses new bound parameters and targets Lean 4.37.1. See NOTICE.
+-- The matrix bound now accepts any proof of the chain correlation inequality.
 module
 
 public import Av1324C30aLB.RightSpine
@@ -2319,11 +2320,24 @@ lemma matPowENN_eq_sum_paths {n : ℕ} (A : Fin n → Fin n → ENNReal) :
         have hidx : (⟨r.val + 1, by omega⟩ : Fin (h + 1)) = (⟨r.val, by omega⟩ : Fin h).succ := by ext; simp
         rw [hidx, Fin.cons_succ]
 
+/-- Positive correlation along a chain of adjacent connectors for every
+nonempty path. This separates the correlation argument from the matrix bound. -/
+def GWChain (z θ qhat : ℝ) : Prop :=
+  ∀ h : ℕ, 1 ≤ h → ∀ idx : Fin (h + 1) → ℕ,
+    (∏ r : Fin h,
+      ∑' p : { S : PlaneForest // S.length = idx ⟨r.val, by omega⟩ } ×
+              { S : PlaneForest // S.length = idx ⟨r.val + 1, by omega⟩ },
+        ENNReal.ofReal (nuWeight qhat (idx ⟨r.val, by omega⟩) p.1.1) *
+        ENNReal.ofReal (nuWeight qhat (idx ⟨r.val + 1, by omega⟩) p.2.1) *
+        ENNReal.ofReal (H_star z θ p.1.1 p.2.1)) ≤
+    ∑' S : (j : Fin (h + 1)) → { S : PlaneForest // S.length = idx j },
+      (∏ j : Fin (h + 1), ENNReal.ofReal (nuWeight qhat (idx j) (S j).1)) *
+      (∏ r : Fin h, ENNReal.ofReal (H_star z θ (S ⟨r.val, by omega⟩).1 (S ⟨r.val + 1, by omega⟩).1))
+
 private lemma prop_Zfinite_hGpow {z z₁ θ t0 qhat : ℝ}
     (hz0 : 0 < z) (hzz₁ : z < z₁) (hθ0 : 0 < θ) (ht0_eq : t0 = z * θ)
     (hq0 : 0 < qhat) (hq1 : qhat < 1 / 2) (hq_eq : qhat * (1 - qhat) = z * θ ^ 2)
-    (hR : ∀ S₁ S Sp, IsLeafAdd S Sp → θ * H z S₁ S ≤ H z S₁ Sp)
-    (hL : ∀ S Sp S₂, IsLeafAdd S Sp → θ * H z S S₂ ≤ H z Sp S₂)
+    (hchain : GWChain z θ qhat)
     (hH_fin : ∀ S₁ S₂, H_enn (ENNReal.ofReal z) S₁ S₂ ≠ ⊤)
     (hsum : Summable (fun n : ℕ => (avCount n : ℝ) * z₁ ^ n))
     (b h : ℕ) (hh : 1 ≤ h) :
@@ -2390,7 +2404,7 @@ private lemma prop_Zfinite_hGpow {z z₁ θ t0 qhat : ℝ}
       rw [Finset.prod_pow_eq_pow_sum, Finset.prod_pow_eq_pow_sum, hsum_idx, pow_mul,
           ← ENNReal.ofReal_pow (Real.sqrt_nonneg qhat), Real.sq_sqrt (le_of_lt hq0)]
     rw [hmat]
-    refine le_trans (mul_le_mul_of_nonneg_left (lem_gw_harris hθ0 hq0 hq1 hR hL h (idxOf p)) zero_le) ?_
+    refine le_trans (mul_le_mul_of_nonneg_left (hchain h hh (idxOf p)) zero_le) ?_
     rw [← ENNReal.tsum_mul_left]
     apply tsum_le_tsum; intro S; dsimp only
     have hS0 : (S 0).1 = [] := List.eq_nil_of_length_eq_zero (by simpa [idxOf] using (S 0).2)
@@ -2795,12 +2809,11 @@ private lemma prop_Zfinite_G_ne_top {z z₁ t0 qhat κ₁ : ℝ}
       ENNReal.top_mul (ne_of_gt (hG_pos j 0))] at hle
   exact ENNReal.ofReal_ne_top (top_unique (le_trans hle h3))
 
-theorem prop_Zfinite {z z₁ θ t0 qhat v : ℝ}
+theorem prop_Zfinite_given_chain {z z₁ θ t0 qhat v : ℝ}
     (hz0 : 0 < z) (hzz₁ : z < z₁) (hθ0 : 0 < θ) (ht0_eq : t0 = z * θ)
     (hq0 : 0 < qhat) (hq1 : qhat < 1 / 2) (hq_eq : qhat * (1 - qhat) = z * θ ^ 2)
     (hv0 : 0 < v) (hvq : v ^ 2 * qhat < 1)
-    (hR : ∀ S₁ S Sp, IsLeafAdd S Sp → θ * H z S₁ S ≤ H z S₁ Sp)
-    (hL : ∀ S Sp S₂, IsLeafAdd S Sp → θ * H z S S₂ ≤ H z Sp S₂)
+    (hchain : GWChain z θ qhat)
     (hH_fin : ∀ S₁ S₂, H_enn (ENNReal.ofReal z) S₁ S₂ ≠ ⊤)
     (hsum : Summable (fun n : ℕ => (avCount n : ℝ) * z₁ ^ n)) :
     Z_enn z t0 v ≤ ENNReal.ofReal ((1 - z / z₁)⁻¹ ^ 3 / (1 - v ^ 2 * qhat)) := by
@@ -2814,7 +2827,7 @@ theorem prop_Zfinite {z z₁ θ t0 qhat v : ℝ}
   have hGpow : ∀ (b h : ℕ), 1 ≤ h →
       matPowENN (fun i j : Fin (b + 1) => Gamma_enn z t0 qhat i.val j.val) h 0 0 ≤
         ENNReal.ofReal ((1 - z / z₁)⁻¹ ^ (3 * h + 1) * κ₁) :=
-    fun b h hh => prop_Zfinite_hGpow hz0 hzz₁ hθ0 ht0_eq hq0 hq1 hq_eq hR hL hH_fin hsum b h hh
+    fun b h hh => prop_Zfinite_hGpow hz0 hzz₁ hθ0 ht0_eq hq0 hq1 hq_eq hchain hH_fin hsum b h hh
   have hG_pos : ∀ i j : ℕ, 0 < Gamma_enn z t0 qhat i j :=
     prop_Zfinite_G_pos hz0 hθ0 ht0_eq hq0
   have hG_ne_top : ∀ i j : ℕ, Gamma_enn z t0 qhat i j ≠ ⊤ :=
@@ -2841,5 +2854,17 @@ theorem prop_Zfinite {z z₁ θ t0 qhat v : ℝ}
     _ = ∑ i ∈ Finset.range (b + 1), ∑ j ∈ Finset.range (b + 1), term i j :=
         Finset.sum_product (Finset.range (b + 1)) (Finset.range (b + 1)) (fun q => term q.1 q.2)
     _ ≤ ENNReal.ofReal ((1 - z / z₁)⁻¹ ^ 3 / (1 - v ^ 2 * qhat)) := hblock b
+
+theorem prop_Zfinite {z z₁ θ t0 qhat v : ℝ}
+    (hz0 : 0 < z) (hzz₁ : z < z₁) (hθ0 : 0 < θ) (ht0_eq : t0 = z * θ)
+    (hq0 : 0 < qhat) (hq1 : qhat < 1 / 2) (hq_eq : qhat * (1 - qhat) = z * θ ^ 2)
+    (hv0 : 0 < v) (hvq : v ^ 2 * qhat < 1)
+    (hR : ∀ S₁ S Sp, IsLeafAdd S Sp → θ * H z S₁ S ≤ H z S₁ Sp)
+    (hL : ∀ S Sp S₂, IsLeafAdd S Sp → θ * H z S S₂ ≤ H z Sp S₂)
+    (hH_fin : ∀ S₁ S₂, H_enn (ENNReal.ofReal z) S₁ S₂ ≠ ⊤)
+    (hsum : Summable (fun n : ℕ => (avCount n : ℝ) * z₁ ^ n)) :
+    Z_enn z t0 v ≤ ENNReal.ofReal ((1 - z / z₁)⁻¹ ^ 3 / (1 - v ^ 2 * qhat)) :=
+  prop_Zfinite_given_chain hz0 hzz₁ hθ0 ht0_eq hq0 hq1 hq_eq hv0 hvq
+    (fun h _ idx => lem_gw_harris hθ0 hq0 hq1 hR hL h idx) hH_fin hsum
 
 end Av1324C30aLB

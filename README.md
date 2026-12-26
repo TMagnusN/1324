@@ -1,47 +1,45 @@
-# Problem 30a · Stanley–Wilf limit for 1324
+# The Stanley–Wilf limit for 1324
 
-**Lean 4.37.1 and Mathlib v4.37.1** · [problem statement and comparison table](https://teorth.github.io/optimizationproblems/constants/30a.html)
+[Problem 30a](https://teorth.github.io/optimizationproblems/constants/30a.html) asks for the exponential growth rate of the number of permutations avoiding 1324. The Lean theorem [`stanley_wilf`](lean/Solution.lean) gives
 
-The checked interval is **53767/5000 ≤ C₃₀ ≤ 6244981/500000**, or **10.7534 ≤ C₃₀ ≤ 12.489962**. The exact value remains open.
+$$
+10.7566 = \frac{53783}{5000} \le C_{30} \le \frac{6244981}{500000} = 12.489962.
+$$
 
-| Lean entry point | Result |
+The exact value remains open. The lower bound exceeds the candidate in [PR #1504](https://github.com/teorth/optimizationproblems/pull/1504) by 0.0021.
+
+| Declaration in [Solution.lean](lean/Solution.lean) | Statement |
 | --- | --- |
-| [Solution.lean](lean/Solution.lean) · `solution` | For every natural n the count of 1324 avoiders is at most (6244981/500000)ⁿ. |
-| [Solution.lean](lean/Solution.lean) · `stanley_wilf` | Convergence of the nth roots of that count, both rational endpoints, and Sₙ ≤ C₃₀ⁿ. |
-| [StackBound/Compact.lean](lean/StackBound/Compact.lean) | A shorter standalone upper-bound replay at 639/50 = 12.78. |
-| [Audit.lean](lean/Audit.lean) | Prints the avoidance predicate, theorem signatures and axiom dependencies. |
-| [Sanity.lean](lean/Sanity.lean) | Kernel checks on a valid row, a smaller failed bound, corrupted tables, and an invalid lower margin. |
+| `stanley_wilf` | The nth roots of the avoidance counts converge to $C_{30}$, which lies in the interval above. |
+| `solution` | $S_n(1324) \le (6244981/500000)^n$ for every natural number $n$. |
+| `strict_improvement` | $21509/2000 < C_{30} < 25/2 < 643557/50000$. |
 
 ## Replay
 
-On Windows, from this folder with [Elan](https://github.com/leanprover/elan) installed, run `./lean/replay.ps1 -FetchCache` the first time. For later runs use `./lean/replay.ps1`. The optional switches `-Quick` and `-Fresh` select the compact upper theorem and an additional full kernel replay respectively. The cache and compiled packages stay local to the Lean project by default in this script.
-
-With Lake on other platforms, run the following from the `lean` directory. The first command fetches the Mathlib cache. The last replays the entire imported environment, including Mathlib, with Lean's kernel and can take longer than the build.
+The project pins Lean and Mathlib to v4.37.1. From the repository root, run the following commands with [Elan](https://github.com/leanprover/elan) installed.
 
 ```sh
+cd lean
 lake exe cache get
 lake build Solution
 lake env lean Audit.lean
 lake env lean Sanity.lean
-lake env leanchecker --fresh -v Solution
 ```
 
-For a short upper-only run, use `lake build StackBound.Compact` followed by `lake env lean QuickAudit.lean`. The full upper certificate has 384 × 80 × 80 = 2,457,600 rows in 96 proof modules. Parallelism is limited by the generated import chains. The tables are part of the source. Lean checks the inequalities using `decide +kernel`. The audited theorem dependencies are `propext`, `Classical.choice`, and `Quot.sound`.
+On Windows, `./lean/replay.ps1 -FetchCache` runs the same checks. [Audit.lean](lean/Audit.lean) prints the avoidance predicates, the theorem statements and the axioms they use. The only axioms reported are `propext`, `Classical.choice` and `Quot.sound`. [Sanity.lean](lean/Sanity.lean) checks that the verifiers reject perturbed inputs.
 
-## Provenance
+## Proof sources
 
-[NOTICE](lean/NOTICE) records the Apache-licensed excerpts from G. Du's upper-bound proof and the adapted lower-bound formalization. The degree-word and stack results are in [Degrees](lean/StackBound/Degrees.lean), [Layout](lean/StackBound/Layout.lean), [Safety](lean/StackBound/Safety.lean), [Double](lean/StackBound/Double.lean) and [Moment](lean/StackBound/Moment.lean). The certificate checkers are in [Rational](lean/StackBound/Rational.lean), [Sparse](lean/StackBound/Sparse.lean) and [Packed](lean/StackBound/Packed.lean). The lower certificate covers all 6,918 plane forests of size at most 9. Its [integer labels](lean/Av1324C30aLB/ForestKeys.lean) and [segmented margin check](lean/Av1324C30aLB/CertSavings.lean) are proved in Lean. See [Interpolation](lean/StackBound/Interpolation.lean) and [CertFinalCheck](lean/Av1324C30aLB/CertFinalCheck.lean) for the two lower-bound parameter choices. [Limit](lean/StackBound/Limit.lean) and [Interval](lean/StackBound/Interval.lean) connect the results to the limit.
+- **Lower bound** — [Leaf insertion](lean/Av1324C30aLB/Extended.lean), [sibling estimates](lean/Av1324C30aLB/LeafBounds.lean), [correlation](lean/Av1324C30aLB/CertChain.lean) and [divergence](lean/Av1324C30aLB/Divergence.lean). The [forest checks](lean/Av1324C30aLB/CertSmallCheck.lean) cover all 23,714 plane forests on at most 10 vertices. The [moment certificates](lean/Av1324C30aLB/CertLPRows.lean) cover sizes 10 through 134 at 8 points.
+- **Upper bound** — [Double interleaving](lean/StackBound/Double.lean), [second moment](lean/StackBound/Moment.lean) and [stack certificate](lean/StackBound/Strong.lean). The kernel checks $384 \times 80^2 = 2{,}457{,}600$ inequalities.
+- **Limit** — [Limit.lean](lean/StackBound/Limit.lean) establishes convergence. [Interval.lean](lean/StackBound/Interval.lean) combines the upper estimate with divergence of the avoidance series.
 
-The project draws on the [staircase and domino decomposition](https://arxiv.org/abs/1711.10325), [Gu's colouring and forest framework](https://github.com/FireflySentinel/optimization-constants-llm-experiment/blob/0292ca7f6a8c74dbb72514dcba1b4a377e600abb/stanley-wilf-1324/paper/stanley-wilf-1324-bounds.tex), and the [earlier joint-moment approach](https://github.com/theslyprofessor/opt-certs-2026-12/tree/059163751e408b5b9ebebb0ce750ddda023480d0/C_30a_v2). Magnus developed the formalization with assistance from GPT-6.3 Astra Persistent.
+## Reproducing the data
 
-## Optional search tools
+The Lean build has no Python dependency. The optional [forest script](search/forests.py) reconstructs the integer bounds and mirror indices. The [automaton search](search/design.py) and [vector reconstruction](search/reconstruct.py) use NumPy and SciPy.
 
-Lean builds directly from the supplied sources. These commands reproduce the numerical search and data generation separately. The tested environment was Python 3.14.4, NumPy 2.4.6, and SciPy 1.18.0. Floating-point iteration may vary across platforms.
+## Attribution and license
 
-* `python search/design.py` starts from uncompressed stacks and short unary codes, runs the state selection and splitting search, and compares the resulting masks and transitions with the Lean machine.
-* `python search/reconstruct.py` reads that machine, recomputes the vector from an all-ones start, checks the integer inequalities, and compares all 48 generated value files with the supplied sources.
-* `python search/forests.py` uses only the standard library and reconstructs the four small-forest certificate outputs, including the mirror indices, with integer interval operations.
+The proof builds on [Bevan et al.](https://arxiv.org/abs/1711.10325), [Gu’s forest decomposition](https://github.com/FireflySentinel/optimization-constants-llm-experiment/blob/0292ca7f6a8c74dbb72514dcba1b4a377e600abb/stanley-wilf-1324/paper/stanley-wilf-1324-bounds.tex), [Du’s Lean formalizations](https://github.com/math-optimization-problems/c30a-stanley-wilf-constant) and [Tiruviluamala’s numerical work](https://github.com/teorth/optimizationproblems/pull/1504). Magnus used GPT-6.3 Astra Persistent for the mathematics, computation, formalization and drafting.
 
-## License
-
-Magnus’s original contributions are available under the [MIT License](LICENSE). Files adapted from G. Du in [C30aV2](lean/C30aV2/LICENSE) and [Av1324C30aLB](lean/Av1324C30aLB/LICENSE) retain their Apache-2.0 notices. See [NOTICE](lean/NOTICE) for the upstream commits and changes.
+Magnus’s original contributions use the [MIT License](LICENSE). The adapted sources from G. Du retain their Apache-2.0 terms. [NOTICE](lean/NOTICE) lists the upstream revisions and changes.

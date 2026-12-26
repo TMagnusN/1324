@@ -387,7 +387,7 @@ def WLParamsOk (q v : ℝ) (pts : Fin 8 → ℝ) (P : WLParams) : Prop :=
   (∀ k : Fin 8, k.val ≠ 0 →
     ivMem ((1 - q * pts k)⁻¹) (P.Bs.getD k.val ivZero) ∧ 0 ≤ (P.Bs.getD k.val ivZero).1 ∧
     ivMem ((r - 1) * pts k / (pts k - r)) (P.cs.getD k.val ivZero) ∧ 0 ≤ (P.cs.getD k.val ivZero).1) ∧
-  (∀ d ≤ 9, ivMem (Br * (q * Br) ^ d) (P.Bser.getD d ivZero) ∧ 0 ≤ (P.Bser.getD d ivZero).1)
+  (∀ d ≤ 10, ivMem (Br * (q * Br) ^ d) (P.Bser.getD d ivZero) ∧ 0 ≤ (P.Bser.getD d ivZero).1)
 
 def WLNodeOk (q v : ℝ) (pts : Fin 8 → ℝ) (deg : Nat) (a : ℕ → ENNReal) (nd : WLNode) : Prop :=
   evalS a v ≠ ⊤ ∧
@@ -399,7 +399,7 @@ lemma applyRWL_sound {q v : ℝ} {pts : Fin 8 → ℝ} {P : WLParams} {deg : Nat
     (hq0 : 0 < q) (hq1 : q < 1 / 2) (hqv : q * v < 1) (hrv : (1 - q)⁻¹ < v)
     (hpts0 : pts ⟨0, by omega⟩ = (1 - q)⁻¹)
     (hpts_rng : ∀ k : Fin 8, k.val ≠ 0 → (1 - q)⁻¹ < pts k ∧ pts k < v)
-    (hP : WLParamsOk q v pts P) (hdeg : deg ≤ 9)
+    (hP : WLParamsOk q v pts P) (hdeg : deg ≤ 10)
     {a : ℕ → ENNReal} {nd : WLNode} (hnd : WLNodeOk q v pts (deg + 1) a nd) :
     WLNodeOk q v pts deg (R_coeff q a) (applyRWL P nd deg) := by
   set r := (1 - q)⁻¹
@@ -552,11 +552,11 @@ lemma mulWLNode_sound {q v : ℝ} {pts : Fin 8 → ℝ} {deg : Nat}
     rw [Finset.sum_congr rfl hpt]
     exact serMulTermNN_sound (fun i hi => h1.2.2.2.2 i (by omega)) (fun j hj => h2.2.2.2.2 j (by omega))
 
-def wlNilNode : WLNode := ⟨ivOne, List.replicate 8 ivOne, ivOne :: List.replicate 9 ivZero⟩
+def wlNilNode : WLNode := ⟨ivOne, List.replicate 8 ivOne, ivOne :: List.replicate 10 ivZero⟩
 
 lemma wlNilNode_sound {q v : ℝ} {pts : Fin 8 → ℝ}
     (hq0 : 0 < q) (hq1 : q < 1 / 2) :
-    WLNodeOk q v pts 9 (wCoeff q []) wlNilNode := by
+    WLNodeOk q v pts 10 (wCoeff q []) wlNilNode := by
   have hr0 : 0 ≤ (1 - q)⁻¹ := inv_nonneg.mpr (by linarith)
   have hw0 : wCoeff q [] 0 = 1 := by
     have h1 := W_enn_nil q 0; unfold W_enn evalS at h1
@@ -595,10 +595,10 @@ def checkWLTableStep (wlTable rlTable : List (List WLNode)) (m : Nat) : Bool :=
   (wlTable.getD m []) ==
     (List.range m).flatMap fun mL =>
       (rlTable.getD mL []).flatMap fun ndL =>
-        (wlTable.getD (m - 1 - mL) []).map fun ndC => mulWLNode ndL ndC (9 - m)
+        (wlTable.getD (m - 1 - mL) []).map fun ndC => mulWLNode ndL ndC (10 - m)
 
 def checkRLTableStep (P : WLParams) (wlTable rlTable : List (List WLNode)) (m : Nat) : Bool :=
-  (rlTable.getD m []) == (wlTable.getD m []).map (fun nd => applyRWL P nd (8 - m))
+  (rlTable.getD m []) == (wlTable.getD m []).map (fun nd => applyRWL P nd (9 - m))
 
 def checkNodesYBound (DEN_Y : Int) (nodes : List WLNode) (Yrow : List Int) : Bool :=
   nodes.all fun nd =>
@@ -611,9 +611,9 @@ def checkY0TableSmall (wlTable : List (List WLNode)) (y0Table : List (List Int))
 
 def checkWLLast (DEN_Y : Int) (wlTable rlTable : List (List WLNode))
     (Y7 : List Int) (y0_7 : List Int) : Bool :=
-  let nodes7 := (List.range 9).flatMap fun mL =>
+  let nodes7 := (List.range 10).flatMap fun mL =>
     (rlTable.getD mL []).flatMap fun ndL =>
-      (wlTable.getD (8 - mL) []).map fun ndC =>
+      (wlTable.getD (9 - mL) []).map fun ndC =>
         (ivMulNonneg ndL.fv ndC.fv,
          (List.range 8).map fun k => ivMulNonneg (ndL.fpts.getD k ivZero) (ndC.fpts.getD k ivZero))
   nodes7.all (fun p =>
@@ -661,74 +661,74 @@ theorem smallWL_tables_sound {q v : ℝ} {pts : Fin 8 → ℝ} {P : WLParams} {D
     (hD : 0 < DEN_Y) (hP : WLParamsOk q v pts P)
     (wlTable rlTable : List (List WLNode)) (Ysmall YRsmall y0Table : List (List Int))
     (hwl0 : wlTable.getD 0 [] = [wlNilNode])
-    (hrl : ∀ m ≤ 8, checkRLTableStep P wlTable rlTable m = true)
-    (hwl : ∀ m, 1 ≤ m → m ≤ 8 → checkWLTableStep wlTable rlTable m = true)
-    (hY : ∀ m ≤ 8, checkNodesYBound DEN_Y (wlTable.getD m []) (Ysmall.getD m []) = true)
-    (hYR : ∀ m ≤ 8, checkNodesYBound DEN_Y (rlTable.getD m []) (YRsmall.getD m []) = true)
-    (hy0 : ∀ m ≤ 8, checkY0TableSmall wlTable y0Table m = true)
-    (hm7 : checkWLLast DEN_Y wlTable rlTable (Ysmall.getD 9 []) (y0Table.getD 9 []) = true) :
-    (∀ F : PlaneForest, F.size ≤ 9 → ∀ k : Fin 8,
+    (hrl : ∀ m ≤ 9, checkRLTableStep P wlTable rlTable m = true)
+    (hwl : ∀ m, 1 ≤ m → m ≤ 9 → checkWLTableStep wlTable rlTable m = true)
+    (hY : ∀ m ≤ 9, checkNodesYBound DEN_Y (wlTable.getD m []) (Ysmall.getD m []) = true)
+    (hYR : ∀ m ≤ 9, checkNodesYBound DEN_Y (rlTable.getD m []) (YRsmall.getD m []) = true)
+    (hy0 : ∀ m ≤ 9, checkY0TableSmall wlTable y0Table m = true)
+    (hm7 : checkWLLast DEN_Y wlTable rlTable (Ysmall.getD 10 []) (y0Table.getD 10 []) = true) :
+    (∀ F : PlaneForest, F.size ≤ 10 → ∀ k : Fin 8,
       Y_pt (wCoeff q F) (pts k) v ≤ ((Ysmall.getD F.size []).getD k.val 0 : ℝ) / (DEN_Y : ℝ)) ∧
-    (∀ F : PlaneForest, F.size ≤ 8 → ∀ k : Fin 8,
+    (∀ F : PlaneForest, F.size ≤ 9 → ∀ k : Fin 8,
       Y_pt (R_coeff q (wCoeff q F)) (pts k) v ≤ ((YRsmall.getD F.size []).getD k.val 0 : ℝ) / (DEN_Y : ℝ)) ∧
-    (∀ m ≤ 9, List.Forall₂ (fun (F : PlaneForest) (y0 : Int) => Y_pt (wCoeff q F) (1 - q)⁻¹ v ≤ (y0 : ℝ) / S_REAL)
+    (∀ m ≤ 10, List.Forall₂ (fun (F : PlaneForest) (y0 : Int) => Y_pt (wCoeff q F) (1 - q)⁻¹ v ≤ (y0 : ℝ) / S_REAL)
       (canonForests m) (y0Table.getD m [])) := by
-  have hmain : ∀ m ≤ 8,
-      List.Forall₂ (WLNodeOk q v pts (9 - m) ∘ wCoeff q) (canonForests m) (wlTable.getD m []) ∧
-      List.Forall₂ (WLNodeOk q v pts (8 - m) ∘ fun F => R_coeff q (wCoeff q F)) (canonForests m) (rlTable.getD m []) := by
+  have hmain : ∀ m ≤ 9,
+      List.Forall₂ (WLNodeOk q v pts (10 - m) ∘ wCoeff q) (canonForests m) (wlTable.getD m []) ∧
+      List.Forall₂ (WLNodeOk q v pts (9 - m) ∘ fun F => R_coeff q (wCoeff q F)) (canonForests m) (rlTable.getD m []) := by
     intro m
     induction m using Nat.strong_induction_on with
     | ind m ih =>
       intro hm
-      have hwl_m : List.Forall₂ (WLNodeOk q v pts (9 - m) ∘ wCoeff q) (canonForests m) (wlTable.getD m []) := by
+      have hwl_m : List.Forall₂ (WLNodeOk q v pts (10 - m) ∘ wCoeff q) (canonForests m) (wlTable.getD m []) := by
         cases m with
         | zero =>
           rw [hwl0, canonForests]
-          exact List.Forall₂.cons (R := WLNodeOk q v pts 9 ∘ wCoeff q) (wlNilNode_sound hq0 hq1) List.Forall₂.nil
+          exact List.Forall₂.cons (R := WLNodeOk q v pts 10 ∘ wCoeff q) (wlNilNode_sound hq0 hq1) List.Forall₂.nil
         | succ m' =>
           have hstep : wlTable.getD (m' + 1) [] = (List.range (m' + 1)).flatMap fun mL =>
               (rlTable.getD mL []).flatMap fun ndL =>
-                (wlTable.getD (m' - mL) []).map fun ndC => mulWLNode ndL ndC (8 - m') := by
+                (wlTable.getD (m' - mL) []).map fun ndC => mulWLNode ndL ndC (9 - m') := by
             have h := hwl (m' + 1) (by omega) hm
             unfold checkWLTableStep at h
-            simpa only [Nat.add_sub_cancel, show 9 - (m' + 1) = 8 - m' by omega] using beq_iff_eq.mp h
+            simpa only [Nat.add_sub_cancel, show 10 - (m' + 1) = 9 - m' by omega] using beq_iff_eq.mp h
           rw [hstep, canonForests_succ]
           refine forall₂_flatMap_range fun mL hmL => ?_
           have hL := (ih mL (by omega) (by omega)).2
           have hC := (ih (m' - mL) (by omega) (by omega)).1
           refine forall₂_flatMap hL fun L ndL hRL => ?_
           refine forall₂_map hC fun C ndC hWC => ?_
-          have hRL' : WLNodeOk q v pts (9 - (m' + 1)) (R_coeff q (wCoeff q L)) ndL :=
+          have hRL' : WLNodeOk q v pts (10 - (m' + 1)) (R_coeff q (wCoeff q L)) ndL :=
             ⟨hRL.1, hRL.2.1, hRL.2.2.1, hRL.2.2.2.1, fun d hd => hRL.2.2.2.2 d (by omega)⟩
-          have hWC' : WLNodeOk q v pts (9 - (m' + 1)) (wCoeff q C) ndC :=
+          have hWC' : WLNodeOk q v pts (10 - (m' + 1)) (wCoeff q C) ndC :=
             ⟨hWC.1, hWC.2.1, hWC.2.2.1, hWC.2.2.2.1, fun d hd => hWC.2.2.2.2 d (by omega)⟩
           have hmul := mulWLNode_sound hq0 hq1 hrv hpts0 hpts_rng hRL' hWC'
           have heq : wCoeff q (L.appendNode C) = convENN (R_coeff q (wCoeff q L)) (wCoeff q C) :=
             funext fun l => wCoeff_appendNode hq0 hq1 L C l
           simpa [Function.comp_def, heq] using hmul
       refine ⟨hwl_m, ?_⟩
-      have hrl_m : rlTable.getD m [] = (wlTable.getD m []).map (fun nd => applyRWL P nd (8 - m)) := by
+      have hrl_m : rlTable.getD m [] = (wlTable.getD m []).map (fun nd => applyRWL P nd (9 - m)) := by
         have h := hrl m hm
         unfold checkRLTableStep at h
         exact beq_iff_eq.mp h
       rw [hrl_m]
       refine forall₂_map_right hwl_m fun F nd hnd => ?_
-      have hnd' : WLNodeOk q v pts ((8 - m) + 1) (wCoeff q F) nd := by
-        rwa [show (8 - m) + 1 = 9 - m by omega]
+      have hnd' : WLNodeOk q v pts ((9 - m) + 1) (wCoeff q F) nd := by
+        rwa [show (9 - m) + 1 = 10 - m by omega]
       exact applyRWL_sound hq0 hq1 hqv hrv hpts0 hpts_rng hP (by omega) hnd'
-  let nodes7 := (List.range 9).flatMap fun mL =>
+  let nodes7 := (List.range 10).flatMap fun mL =>
     (rlTable.getD mL []).flatMap fun ndL =>
-      (wlTable.getD (8 - mL) []).map fun ndC =>
+      (wlTable.getD (9 - mL) []).map fun ndC =>
         (ivMulNonneg ndL.fv ndC.fv,
          (List.range 8).map fun k => ivMulNonneg (ndL.fpts.getD k ivZero) (ndC.fpts.getD k ivZero))
   have hm7_ok : List.Forall₂ (fun F p =>
       ivMem (evalS (wCoeff q F) v).toReal p.1 ∧
       ∀ k : Fin 8, ivMem (evalS (wCoeff q F) (pts k)).toReal (p.2.getD k.val ivZero))
-      (canonForests 9) nodes7 := by
-    dsimp only [nodes7]; rw [canonForests_succ 8]
+      (canonForests 10) nodes7 := by
+    dsimp only [nodes7]; rw [canonForests_succ 9]
     refine forall₂_flatMap_range fun mL hmL => ?_
     refine forall₂_flatMap (hmain mL (by omega)).2 fun L ndL hRL => ?_
-    refine forall₂_map (hmain (8 - mL) (by omega)).1 fun C ndC hWC => ?_
+    refine forall₂_map (hmain (9 - mL) (by omega)).1 fun C ndC hWC => ?_
     have heq : wCoeff q (L.appendNode C) = convENN (R_coeff q (wCoeff q L)) (wCoeff q C) :=
       funext fun l => wCoeff_appendNode hq0 hq1 L C l
     refine ⟨by rw [heq, evalS_convENN, ENNReal.toReal_mul]; exact ivMem_mulNonneg hRL.2.1 hWC.2.1 hRL.2.2.1 hWC.2.2.1,
@@ -738,18 +738,18 @@ theorem smallWL_tables_sound {q v : ℝ} {pts : Fin 8 → ℝ} {P : WLParams} {D
     simp only [List.getElem_map, List.getElem_range]
     exact ivMem_mulNonneg (hRL.2.2.2.1 k).1 (hWC.2.2.2.1 k).1 (hRL.2.2.2.1 k).2 (hWC.2.2.2.1 k).2
   have hm7_split : nodes7.all (fun p => 0 < p.1.1 &&
-      (List.range 8).all fun k => (p.2.getD k ivZero).2 * DEN_Y ≤ ((Ysmall.getD 9 []).getD k 0) * p.1.1) = true ∧
-      y0Table.getD 9 [] = nodes7.map (fun p => cdiv ((p.2.getD 0 ivZero).2 * S_INT) p.1.1) := by
+      (List.range 8).all fun k => (p.2.getD k ivZero).2 * DEN_Y ≤ ((Ysmall.getD 10 []).getD k 0) * p.1.1) = true ∧
+      y0Table.getD 10 [] = nodes7.map (fun p => cdiv ((p.2.getD 0 ivZero).2 * S_INT) p.1.1) := by
     unfold checkWLLast at hm7
     simp only [Bool.and_eq_true, beq_iff_eq] at hm7
     exact hm7
   refine ⟨fun F hF k => ?_, fun F hF k => ?_, fun m hm => ?_⟩
-  · by_cases hle6 : F.size ≤ 8
+  · by_cases hle6 : F.size ≤ 9
     · rcases exists_of_forall₂_left (hmain F.size hle6).1 (mem_canonForests F) with ⟨nd, hmem, hnd⟩
       have hall := List.all_eq_true.mp (hY F.size hle6) nd hmem
       simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, List.mem_range] at hall
       exact ypt_le_of_iv_check hD (hnd.2.2.2.1 k).1 ENNReal.toReal_nonneg hnd.2.1 hall.1 (hall.2 k.val k.isLt)
-    · have hsz7 : F.size = 9 := by omega
+    · have hsz7 : F.size = 10 := by omega
       rw [hsz7]
       rcases exists_of_forall₂_left hm7_ok (by rw [← hsz7]; exact mem_canonForests F) with ⟨p, hmem, hp⟩
       have hall := List.all_eq_true.mp hm7_split.1 p hmem
@@ -759,7 +759,7 @@ theorem smallWL_tables_sound {q v : ℝ} {pts : Fin 8 → ℝ} {P : WLParams} {D
     have hall := List.all_eq_true.mp (hYR F.size hF) nd hmem
     simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, List.mem_range] at hall
     exact ypt_le_of_iv_check hD (hnd.2.2.2.1 k).1 ENNReal.toReal_nonneg hnd.2.1 hall.1 (hall.2 k.val k.isLt)
-  · by_cases hle6 : m ≤ 8
+  · by_cases hle6 : m ≤ 9
     · have heq : y0Table.getD m [] =
           (wlTable.getD m []).map (fun nd => cdiv ((nd.fpts.getD 0 ivZero).2 * S_INT) nd.fv.1) := by
         have h := hy0 m hle6
@@ -781,13 +781,13 @@ theorem smallWL_tables_sound {q v : ℝ} {pts : Fin 8 → ℝ} {P : WLParams} {D
         have h0 := (hnd.2.2.2.1 ⟨0, by omega⟩).1
         rw [hpts0] at h0
         exact ypt_le_cdiv_S h0 hnd.2.1 hpos ENNReal.toReal_nonneg
-    · have hm7eq : m = 9 := by omega
+    · have hm7eq : m = 10 := by omega
       subst hm7eq; rw [hm7_split.2]
       have hnodes_pos : ∀ p ∈ nodes7, 0 < p.1.1 := fun p hmem => by
         have hall := List.all_eq_true.mp hm7_split.1 p hmem
         simp only [Bool.and_eq_true, decide_eq_true_eq] at hall; exact hall.1
       clear hrl hwl hY hYR hy0 hm7
-      generalize canonForests 9 = cf at hm7_ok ⊢
+      generalize canonForests 10 = cf at hm7_ok ⊢
       generalize nodes7 = nd_l at hm7_ok hnodes_pos ⊢
       induction hm7_ok with
       | nil => exact List.Forall₂.nil
@@ -842,7 +842,7 @@ def buildDualParams (q_iv : Iv) : DualParams :=
   let sr_iv := ivSub r_iv ivOne
   let Br_iv := ivDivPos ivOne (ivSub ivOne (ivMul q_iv r_iv))
   let qb_iv := ivMul q_iv Br_iv
-  let Bser := (List.range 10).foldl (fun acc k => acc ++ [ivMul (acc.getD k ivZero) qb_iv]) [Br_iv]
+  let Bser := (List.range 11).foldl (fun acc k => acc ++ [ivMul (acc.getD k ivZero) qb_iv]) [Br_iv]
   let vw_iv := ivOfFrac 3 2
   let Bw_iv := ivDivPos ivOne (ivSub ivOne (ivMul q_iv vw_iv))
   let dBw_iv := ivMul q_iv (ivMul Bw_iv Bw_iv)
@@ -869,7 +869,7 @@ def DualParamsOk (P : DualParams) : Prop :=
   ivMem ((rRho - 1) * rRho) P.rm1r ∧
   ivMem cw P.cw ∧
   ivMem dcw P.dcw ∧
-  (∀ d ≤ 9, ivMem (Br * (qRho * Br) ^ d) (P.Bser.getD d ivZero))
+  (∀ d ≤ 10, ivMem (Br * (qRho * Br) ^ d) (P.Bser.getD d ivZero))
 
 def DualNodeOk (deg : Nat) (a : ℕ → ENNReal) (nd : DualNode) : Prop :=
   DerivSummable a (3 / 2) ∧
@@ -954,9 +954,9 @@ lemma buildDualParams_sound {q_iv : Iv} (hq : ivMem qRho q_iv)
         rw [pow_succ, ← mul_assoc]
         exact ivMem_mul (ih.2 k (le_refl _)) hqb_mem
   intro d hd
-  exact (hfold 10).2 d (by omega)
+  exact (hfold 11).2 d (by omega)
 
-lemma applyRDual_sound {P : DualParams} {deg : Nat} (hP : DualParamsOk P) (hdeg : deg ≤ 9)
+lemma applyRDual_sound {P : DualParams} {deg : Nat} (hP : DualParamsOk P) (hdeg : deg ≤ 10)
     {a : ℕ → ENNReal} {nd : DualNode} (hnd : DualNodeOk (deg + 1) a nd) :
     DualNodeOk deg (R_coeff qRho a) (applyRDual P nd deg) := by
   have hq0 := qRho_pos
@@ -1056,18 +1056,18 @@ lemma mulDualNode_sound {deg : Nat} {a b : ℕ → ENNReal} {n1 n2 : DualNode}
 def dualInvSr (P : DualParams) : List Iv :=
   let inv0 := ivDivPos ivOne P.sr
   let negInv := ivNeg inv0
-  (List.range 9).foldl (fun acc k => acc ++ [ivMul (acc.getD k ivZero) negInv]) [inv0]
+  (List.range 10).foldl (fun acc k => acc ++ [ivMul (acc.getD k ivZero) negInv]) [inv0]
 
 def dualBSer (P : DualParams) : List Iv :=
   let t_iv := ivOfFrac 4 27
   let invSr := dualInvSr P
-  (List.range 10).map fun k =>
+  (List.range 11).map fun k =>
     ivMul t_iv (ivAdd (ivMul P.r (invSr.getD k ivZero)) (if 1 ≤ k then invSr.getD (k - 1) ivZero else ivZero))
 
 def dualHSer (P : DualParams) : List Iv :=
   let t_iv := ivOfFrac 4 27
   let invSr := dualInvSr P
-  (List.range 10).map fun k =>
+  (List.range 11).map fun k =>
     if k = 0 then ivZero
     else ivNeg (ivMul t_iv (ivAdd (ivAdd (ivMul (ivMul P.r P.r) (invSr.getD k ivZero))
       (if 1 ≤ k then ivMul (ivAdd P.r P.r) (invSr.getD (k - 1) ivZero) else ivZero))
@@ -1077,7 +1077,7 @@ def dualPSer (P : DualParams) : List Iv :=
   let tD := ivMul (ivOfFrac 4 27) (ivOfFrac 27 16)
   let hSer := dualHSer P
   let bSer := dualBSer P
-  (List.range 10).map fun k => ivAdd (hSer.getD k ivZero) (ivMul tD (bSer.getD k ivZero))
+  (List.range 11).map fun k => ivAdd (hSer.getD k ivZero) (ivMul tD (bSer.getD k ivZero))
 
 def checkWRhoSer (P : DualParams) (wSer : List Iv) : Bool :=
   let t_iv := ivOfFrac 4 27
@@ -1088,7 +1088,7 @@ def checkWRhoSer (P : DualParams) (wSer : List Iv) : Bool :=
   let denomW := ivSub (ivMul (ivAdd t_iv t_iv) w0) (pSer.getD 0 ivZero)
   0 < P.r.1 && 0 < denomW.1 &&
   (wSer.getD 0 ivZero == w0) &&
-  (List.range 9).all fun k0 =>
+  (List.range 10).all fun k0 =>
     let k := k0 + 1
     let rhs0 := ivNeg (hSer.getD k ivZero)
     let rhs1 := (List.range (k - 1)).foldl (fun acc i0 =>
@@ -1101,7 +1101,7 @@ def checkWRhoSer (P : DualParams) (wSer : List Iv) : Bool :=
 
 lemma checkWRhoSer_sound {P : DualParams} {wSer : List Iv}
     (hP : DualParamsOk P) (hchk : checkWRhoSer P wSer = true) :
-    ∀ k ≤ 9, ivMem (taylorCoeff (W_coeff 1 qRho) rRho k).toReal (wSer.getD k ivZero) := by
+    ∀ k ≤ 10, ivMem (taylorCoeff (W_coeff 1 qRho) rRho k).toReal (wSer.getD k ivZero) := by
   unfold checkWRhoSer at hchk
   simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, List.all_eq_true, List.mem_range] at hchk
   rcases hchk with ⟨⟨⟨hr_pos, hden_pos⟩, hw0_eq⟩, hrec_chk⟩
@@ -1119,7 +1119,7 @@ lemma checkWRhoSer_sound {P : DualParams} {wSer : List Iv}
   have hD_mem : ivMem (27 / 16 : ℝ) D_iv := by simpa [D_iv] using ivMem_ofFrac (p := 27) (q := 16) (by decide)
   have hinv0_mem : ivMem (rRho - 1)⁻¹ inv0 := by
     rw [← one_div]; exact ivMem_divPos ivMem_one hP.2.2.1 hP.2.2.2.1
-  have hinvSr_mem : ∀ k ≤ 9, ivMem (invSrCoeff k) (invSr.getD k ivZero) := by
+  have hinvSr_mem : ∀ k ≤ 10, ivMem (invSrCoeff k) (invSr.getD k ivZero) := by
     have hfold : ∀ n : Nat,
         let L := (List.range n).foldl (fun acc j => acc ++ [ivMul (acc.getD j ivZero) negInv]) [inv0]
         L.length = n + 1 ∧ ∀ d ≤ n, ivMem (invSrCoeff d) (L.getD d ivZero) := by
@@ -1147,8 +1147,8 @@ lemma checkWRhoSer_sound {P : DualParams} {wSer : List Iv}
             unfold invSrCoeff; rw [pow_succ, pow_succ]; ring
           rw [hstep]
           exact ivMem_mul (ih.2 j (le_refl _)) (ivMem_neg hinv0_mem)
-    exact (hfold 9).2
-  have hb_mem : ∀ k ≤ 9, ivMem (bRhoCoeff k) (bSer.getD k ivZero) := fun k hk => by
+    exact (hfold 10).2
+  have hb_mem : ∀ k ≤ 10, ivMem (bRhoCoeff k) (bSer.getD k ivZero) := fun k hk => by
     rw [list_getD_eq_getElem _ _ (by simp [bSer, dualBSer]; omega)]
     simp only [bSer, dualBSer, List.getElem_map, List.getElem_range]
     unfold bRhoCoeff
@@ -1156,7 +1156,7 @@ lemma checkWRhoSer_sound {P : DualParams} {wSer : List Iv}
     split_ifs with h1
     · exact hinvSr_mem (k - 1) (by omega)
     · exact ivMem_zero
-  have hh_mem : ∀ k ≤ 9, ivMem (hRhoCoeff k) (hSer.getD k ivZero) := fun k hk => by
+  have hh_mem : ∀ k ≤ 10, ivMem (hRhoCoeff k) (hSer.getD k ivZero) := fun k hk => by
     rw [list_getD_eq_getElem _ _ (by simp [hSer, dualHSer]; omega)]
     simp only [hSer, dualHSer, List.getElem_map, List.getElem_range]
     unfold hRhoCoeff
@@ -1176,7 +1176,7 @@ lemma checkWRhoSer_sound {P : DualParams} {wSer : List Iv}
         · exact hinvSr_mem (k - 2) (by omega)
         · exact ivMem_zero
       rw [neg_mul]; exact ivMem_neg (ivMem_mul ht_mem (ivMem_add (ivMem_add h1 h2) h3))
-  have hp_mem : ∀ k ≤ 9, ivMem (pRhoCoeff k) (pSer.getD k ivZero) := fun k hk => by
+  have hp_mem : ∀ k ≤ 10, ivMem (pRhoCoeff k) (pSer.getD k ivZero) := fun k hk => by
     rw [list_getD_eq_getElem _ _ (by simp [pSer, dualPSer]; omega)]
     simp only [pSer, dualPSer, List.getElem_map, List.getElem_range]
     unfold pRhoCoeff
@@ -1268,12 +1268,12 @@ lemma checkWRhoSer_sound {P : DualParams} {wSer : List Iv}
           exact ivMem_add hprev (ivMem_mul (hp_mem (m + 1) (by omega)) (ih (k0 + 1 - (m + 1)) (by omega) (by omega)))
       exact hrhs2 (k0 + 1) (le_refl _)
 
-def wcNilNode : DualNode := ⟨ivOne, ivZero, ivOne :: List.replicate 9 ivZero⟩
+def wcNilNode : DualNode := ⟨ivOne, ivZero, ivOne :: List.replicate 10 ivZero⟩
 
 def ofNilNode (wSer : List Iv) : DualNode :=
-  ⟨ivOfFrac 1 2, ivOne, ivSub (wSer.getD 0 ivZero) ivOne :: (List.range 9).map (fun i => wSer.getD (i + 1) ivZero)⟩
+  ⟨ivOfFrac 1 2, ivOne, ivSub (wSer.getD 0 ivZero) ivOne :: (List.range 10).map (fun i => wSer.getD (i + 1) ivZero)⟩
 
-lemma wcNilNode_sound : DualNodeOk 9 (wCoeff qRho []) wcNilNode := by
+lemma wcNilNode_sound : DualNodeOk 10 (wCoeff qRho []) wcNilNode := by
   have h := derivSummable_wCoeff_nil
   refine ⟨h.1, by rw [h.2.1]; exact ivMem_one, by rw [h.2.2.1]; exact ivMem_zero, fun d hd => ?_⟩
   cases d with
@@ -1285,8 +1285,8 @@ lemma wcNilNode_sound : DualNodeOk 9 (wCoeff qRho []) wcNilNode := by
     exact ivMem_zero
 
 lemma ofNilNode_sound {wSer : List Iv}
-    (hw : ∀ k ≤ 9, ivMem (taylorCoeff (W_coeff 1 qRho) rRho k).toReal (wSer.getD k ivZero)) :
-    DualNodeOk 9 (OF_coeff qRho []) (ofNilNode wSer) := by
+    (hw : ∀ k ≤ 10, ivMem (taylorCoeff (W_coeff 1 qRho) rRho k).toReal (wSer.getD k ivZero)) :
+    DualNodeOk 10 (OF_coeff qRho []) (ofNilNode wSer) := by
   have h := derivSummable_OF_nil
   refine ⟨h.1, by rw [h.2.1]; unfold ofNilNode; dsimp only; simpa using ivMem_ofFrac (p := 1) (q := 2) (by decide),
     by rw [h.2.2.1]; exact ivMem_one, fun d hd => ?_⟩
@@ -1326,34 +1326,34 @@ def checkDualStep (resTable leftRTable rightTable : List (List DualNode)) (m : N
   (resTable.getD m []) ==
     (List.range m).flatMap fun mL =>
       (leftRTable.getD mL []).flatMap fun ndL =>
-        (rightTable.getD (m - 1 - mL) []).map fun ndC => mulDualNode ndL ndC (9 - m)
+        (rightTable.getD (m - 1 - mL) []).map fun ndC => mulDualNode ndL ndC (10 - m)
 
 def checkDualRStep (P : DualParams) (srcTable rTable : List (List DualNode)) (m : Nat) : Bool :=
-  (rTable.getD m []) == (srcTable.getD m []).map (fun nd => applyRDual P nd (8 - m))
+  (rTable.getD m []) == (srcTable.getD m []).map (fun nd => applyRDual P nd (9 - m))
 
 def checkRhoSmall (ofTable : List (List DualNode)) (rhoTable : List (List Int)) (m : Nat) : Bool :=
   (rhoTable.getD m []) == (ofTable.getD m []).map (fun nd => rhoLoOfDual m nd.v0 nd.v1)
 
 def checkRhoLast (ofRTable wcTable : List (List DualNode)) (rho7 : List Int) : Bool :=
   rho7 ==
-    (List.range 9).flatMap fun mL =>
+    (List.range 10).flatMap fun mL =>
       (ofRTable.getD mL []).flatMap fun ndL =>
-        (wcTable.getD (8 - mL) []).map fun ndC =>
+        (wcTable.getD (9 - mL) []).map fun ndC =>
           let gw := dMulIv (ndL.v0, ndL.v1) (ndC.v0, ndC.v1)
-          rhoLoOfDual 9 gw.1 gw.2
+          rhoLoOfDual 10 gw.1 gw.2
 
 theorem smallRhoDom_tables_sound {P : DualParams} (hP : DualParamsOk P)
     (wSer : List Iv) (hwSer : checkWRhoSer P wSer = true)
     (wcTable wcRTable ofTable ofRTable : List (List DualNode)) (rhoTable : List (List Int))
     (hwc0 : wcTable.getD 0 [] = [wcNilNode])
     (hof0 : ofTable.getD 0 [] = [ofNilNode wSer])
-    (hwcR : ∀ m ≤ 8, checkDualRStep P wcTable wcRTable m = true)
-    (hofR : ∀ m ≤ 8, checkDualRStep P ofTable ofRTable m = true)
-    (hwcS : ∀ m, 1 ≤ m → m ≤ 8 → checkDualStep wcTable wcRTable wcTable m = true)
-    (hofS : ∀ m, 1 ≤ m → m ≤ 8 → checkDualStep ofTable ofRTable wcTable m = true)
-    (hrhoS : ∀ m ≤ 8, checkRhoSmall ofTable rhoTable m = true)
-    (hrho7 : checkRhoLast ofRTable wcTable (rhoTable.getD 9 []) = true) :
-    ∀ m ≤ 9, List.Forall₂ (fun (F : PlaneForest) (rlo : Int) =>
+    (hwcR : ∀ m ≤ 9, checkDualRStep P wcTable wcRTable m = true)
+    (hofR : ∀ m ≤ 9, checkDualRStep P ofTable ofRTable m = true)
+    (hwcS : ∀ m, 1 ≤ m → m ≤ 9 → checkDualStep wcTable wcRTable wcTable m = true)
+    (hofS : ∀ m, 1 ≤ m → m ≤ 9 → checkDualStep ofTable ofRTable wcTable m = true)
+    (hrhoS : ∀ m ≤ 9, checkRhoSmall ofTable rhoTable m = true)
+    (hrho7 : checkRhoLast ofRTable wcTable (rhoTable.getD 10 []) = true) :
+    ∀ m ≤ 10, List.Forall₂ (fun (F : PlaneForest) (rlo : Int) =>
       DerivSummable (OF_coeff qRho F) (3 / 2) ∧
       (rlo : ℝ) / S_REAL ≤ rhoDom ^ F.size *
         ((5 / 9 : ℝ) * (evalS (OF_coeff qRho F) (3 / 2)).toReal + (1 / 6 : ℝ) * evalDerivRe (OF_coeff qRho F) (3 / 2)))
@@ -1361,82 +1361,82 @@ theorem smallRhoDom_tables_sound {P : DualParams} (hP : DualParamsOk P)
   have hq0 := qRho_pos
   have hq1 : qRho < 1 / 2 := qOfW_lt_half (by norm_num) (le_refl _)
   have hwSer_ok := checkWRhoSer_sound hP hwSer
-  have hmain : ∀ m ≤ 8,
-      List.Forall₂ (DualNodeOk (9 - m) ∘ wCoeff qRho) (canonForests m) (wcTable.getD m []) ∧
-      List.Forall₂ (DualNodeOk (8 - m) ∘ fun F => R_coeff qRho (wCoeff qRho F)) (canonForests m) (wcRTable.getD m []) ∧
-      List.Forall₂ (DualNodeOk (9 - m) ∘ OF_coeff qRho) (canonForests m) (ofTable.getD m []) ∧
-      List.Forall₂ (DualNodeOk (8 - m) ∘ fun F => R_coeff qRho (OF_coeff qRho F)) (canonForests m) (ofRTable.getD m []) := by
+  have hmain : ∀ m ≤ 9,
+      List.Forall₂ (DualNodeOk (10 - m) ∘ wCoeff qRho) (canonForests m) (wcTable.getD m []) ∧
+      List.Forall₂ (DualNodeOk (9 - m) ∘ fun F => R_coeff qRho (wCoeff qRho F)) (canonForests m) (wcRTable.getD m []) ∧
+      List.Forall₂ (DualNodeOk (10 - m) ∘ OF_coeff qRho) (canonForests m) (ofTable.getD m []) ∧
+      List.Forall₂ (DualNodeOk (9 - m) ∘ fun F => R_coeff qRho (OF_coeff qRho F)) (canonForests m) (ofRTable.getD m []) := by
     intro m
     induction m using Nat.strong_induction_on with
     | ind m ih =>
       intro hm
-      have hwc_m : List.Forall₂ (DualNodeOk (9 - m) ∘ wCoeff qRho) (canonForests m) (wcTable.getD m []) := by
+      have hwc_m : List.Forall₂ (DualNodeOk (10 - m) ∘ wCoeff qRho) (canonForests m) (wcTable.getD m []) := by
         cases m with
         | zero =>
           rw [hwc0, canonForests]
-          exact List.Forall₂.cons (R := DualNodeOk 9 ∘ wCoeff qRho) wcNilNode_sound List.Forall₂.nil
+          exact List.Forall₂.cons (R := DualNodeOk 10 ∘ wCoeff qRho) wcNilNode_sound List.Forall₂.nil
         | succ m' =>
           have hstep : wcTable.getD (m' + 1) [] = (List.range (m' + 1)).flatMap fun mL =>
               (wcRTable.getD mL []).flatMap fun ndL =>
-                (wcTable.getD (m' - mL) []).map fun ndC => mulDualNode ndL ndC (8 - m') := by
+                (wcTable.getD (m' - mL) []).map fun ndC => mulDualNode ndL ndC (9 - m') := by
             have h := hwcS (m' + 1) (by omega) hm
             unfold checkDualStep at h
-            simpa only [Nat.add_sub_cancel, show 9 - (m' + 1) = 8 - m' by omega] using beq_iff_eq.mp h
+            simpa only [Nat.add_sub_cancel, show 10 - (m' + 1) = 9 - m' by omega] using beq_iff_eq.mp h
           rw [hstep, canonForests_succ]
           refine forall₂_flatMap_range fun mL hmL => ?_
           refine forall₂_flatMap (ih mL (by omega) (by omega)).2.1 fun L ndL hRL => ?_
           refine forall₂_map (ih (m' - mL) (by omega) (by omega)).1 fun C ndC hWC => ?_
-          have hRL' : DualNodeOk (9 - (m' + 1)) (R_coeff qRho (wCoeff qRho L)) ndL :=
+          have hRL' : DualNodeOk (10 - (m' + 1)) (R_coeff qRho (wCoeff qRho L)) ndL :=
             ⟨hRL.1, hRL.2.1, hRL.2.2.1, fun d hd => hRL.2.2.2 d (by omega)⟩
-          have hWC' : DualNodeOk (9 - (m' + 1)) (wCoeff qRho C) ndC :=
+          have hWC' : DualNodeOk (10 - (m' + 1)) (wCoeff qRho C) ndC :=
             ⟨hWC.1, hWC.2.1, hWC.2.2.1, fun d hd => hWC.2.2.2 d (by omega)⟩
           have heq : wCoeff qRho (L.appendNode C) = convENN (R_coeff qRho (wCoeff qRho L)) (wCoeff qRho C) :=
             funext fun l => wCoeff_appendNode hq0 hq1 L C l
           simpa [Function.comp_def, heq] using mulDualNode_sound hRL' hWC'
-      have hwcR_m : List.Forall₂ (DualNodeOk (8 - m) ∘ fun F => R_coeff qRho (wCoeff qRho F)) (canonForests m) (wcRTable.getD m []) := by
-        have hstep : wcRTable.getD m [] = (wcTable.getD m []).map (fun nd => applyRDual P nd (8 - m)) := by
+      have hwcR_m : List.Forall₂ (DualNodeOk (9 - m) ∘ fun F => R_coeff qRho (wCoeff qRho F)) (canonForests m) (wcRTable.getD m []) := by
+        have hstep : wcRTable.getD m [] = (wcTable.getD m []).map (fun nd => applyRDual P nd (9 - m)) := by
           have h := hwcR m hm
           unfold checkDualRStep at h
           exact beq_iff_eq.mp h
         rw [hstep]
         refine forall₂_map_right hwc_m fun F nd hnd => ?_
-        have hnd' : DualNodeOk ((8 - m) + 1) (wCoeff qRho F) nd := by rwa [show (8 - m) + 1 = 9 - m by omega]
+        have hnd' : DualNodeOk ((9 - m) + 1) (wCoeff qRho F) nd := by rwa [show (9 - m) + 1 = 10 - m by omega]
         exact applyRDual_sound hP (by omega) hnd'
-      have hof_m : List.Forall₂ (DualNodeOk (9 - m) ∘ OF_coeff qRho) (canonForests m) (ofTable.getD m []) := by
+      have hof_m : List.Forall₂ (DualNodeOk (10 - m) ∘ OF_coeff qRho) (canonForests m) (ofTable.getD m []) := by
         cases m with
         | zero =>
           rw [hof0, canonForests]
-          exact List.Forall₂.cons (R := DualNodeOk 9 ∘ OF_coeff qRho) (ofNilNode_sound hwSer_ok) List.Forall₂.nil
+          exact List.Forall₂.cons (R := DualNodeOk 10 ∘ OF_coeff qRho) (ofNilNode_sound hwSer_ok) List.Forall₂.nil
         | succ m' =>
           have hstep : ofTable.getD (m' + 1) [] = (List.range (m' + 1)).flatMap fun mL =>
               (ofRTable.getD mL []).flatMap fun ndL =>
-                (wcTable.getD (m' - mL) []).map fun ndC => mulDualNode ndL ndC (8 - m') := by
+                (wcTable.getD (m' - mL) []).map fun ndC => mulDualNode ndL ndC (9 - m') := by
             have h := hofS (m' + 1) (by omega) hm
             unfold checkDualStep at h
-            simpa only [Nat.add_sub_cancel, show 9 - (m' + 1) = 8 - m' by omega] using beq_iff_eq.mp h
+            simpa only [Nat.add_sub_cancel, show 10 - (m' + 1) = 9 - m' by omega] using beq_iff_eq.mp h
           rw [hstep, canonForests_succ]
           refine forall₂_flatMap_range fun mL hmL => ?_
           refine forall₂_flatMap (ih mL (by omega) (by omega)).2.2.2 fun L ndL hRL => ?_
           refine forall₂_map (ih (m' - mL) (by omega) (by omega)).1 fun C ndC hWC => ?_
-          have hRL' : DualNodeOk (9 - (m' + 1)) (R_coeff qRho (OF_coeff qRho L)) ndL :=
+          have hRL' : DualNodeOk (10 - (m' + 1)) (R_coeff qRho (OF_coeff qRho L)) ndL :=
             ⟨hRL.1, hRL.2.1, hRL.2.2.1, fun d hd => hRL.2.2.2 d (by omega)⟩
-          have hWC' : DualNodeOk (9 - (m' + 1)) (wCoeff qRho C) ndC :=
+          have hWC' : DualNodeOk (10 - (m' + 1)) (wCoeff qRho C) ndC :=
             ⟨hWC.1, hWC.2.1, hWC.2.2.1, fun d hd => hWC.2.2.2 d (by omega)⟩
           have heq : OF_coeff qRho (L.appendNode C) = convENN (R_coeff qRho (OF_coeff qRho L)) (wCoeff qRho C) :=
             funext fun l => OF_coeff_appendNode hq0 hq1 L C l
           simpa [Function.comp_def, heq] using mulDualNode_sound hRL' hWC'
-      have hofR_m : List.Forall₂ (DualNodeOk (8 - m) ∘ fun F => R_coeff qRho (OF_coeff qRho F)) (canonForests m) (ofRTable.getD m []) := by
-        have hstep : ofRTable.getD m [] = (ofTable.getD m []).map (fun nd => applyRDual P nd (8 - m)) := by
+      have hofR_m : List.Forall₂ (DualNodeOk (9 - m) ∘ fun F => R_coeff qRho (OF_coeff qRho F)) (canonForests m) (ofRTable.getD m []) := by
+        have hstep : ofRTable.getD m [] = (ofTable.getD m []).map (fun nd => applyRDual P nd (9 - m)) := by
           have h := hofR m hm
           unfold checkDualRStep at h
           exact beq_iff_eq.mp h
         rw [hstep]
         refine forall₂_map_right hof_m fun F nd hnd => ?_
-        have hnd' : DualNodeOk ((8 - m) + 1) (OF_coeff qRho F) nd := by rwa [show (8 - m) + 1 = 9 - m by omega]
+        have hnd' : DualNodeOk ((9 - m) + 1) (OF_coeff qRho F) nd := by rwa [show (9 - m) + 1 = 10 - m by omega]
         exact applyRDual_sound hP (by omega) hnd'
       exact ⟨hwc_m, hwcR_m, hof_m, hofR_m⟩
   intro m hm
-  by_cases hle6 : m ≤ 8
+  by_cases hle6 : m ≤ 9
   · have heq : rhoTable.getD m [] = (ofTable.getD m []).map (fun nd => rhoLoOfDual m nd.v0 nd.v1) := by
       have h := hrhoS m hle6
       unfold checkRhoSmall at h
@@ -1456,26 +1456,26 @@ theorem smallRhoDom_tables_sound {P : DualParams} (hP : DualParamsOk P)
       have hder_nn : 0 ≤ evalDerivRe (OF_coeff qRho F) (3 / 2) :=
         tsum_nonneg fun k => by positivity
       exact rhoLoOfDual_sound hnd.2.1 hnd.2.2.1 ENNReal.toReal_nonneg hder_nn
-  · have hm7 : m = 9 := by omega
+  · have hm7 : m = 10 := by omega
     subst hm7
-    have heq : rhoTable.getD 9 [] = (List.range 9).flatMap fun mL =>
+    have heq : rhoTable.getD 10 [] = (List.range 10).flatMap fun mL =>
         (ofRTable.getD mL []).flatMap fun ndL =>
-          (wcTable.getD (8 - mL) []).map fun ndC =>
+          (wcTable.getD (9 - mL) []).map fun ndC =>
             let gw := dMulIv (ndL.v0, ndL.v1) (ndC.v0, ndC.v1)
-            rhoLoOfDual 9 gw.1 gw.2 := by
+            rhoLoOfDual 10 gw.1 gw.2 := by
       have h := hrho7
       unfold checkRhoLast at h
       exact beq_iff_eq.mp h
-    rw [heq, canonForests_succ 8]
+    rw [heq, canonForests_succ 9]
     refine forall₂_flatMap_range fun mL hmL => ?_
     refine forall₂_flatMap_mem (hmain mL (by omega)).2.2.2 fun L ndL hLmem hRL => ?_
-    refine forall₂_map_mem (hmain (8 - mL) (by omega)).1 fun C ndC hCmem hWC => ?_
+    refine forall₂_map_mem (hmain (9 - mL) (by omega)).1 fun C ndC hCmem hWC => ?_
     have heqF : OF_coeff qRho (L.appendNode C) = convENN (R_coeff qRho (OF_coeff qRho L)) (wCoeff qRho C) :=
       funext fun l => OF_coeff_appendNode hq0 hq1 L C l
     have hconv := derivSummable_convENN (by norm_num) hRL.1 hWC.1
     have hgm := dMulIv_sound hRL.2.1 hRL.2.2.1 hWC.2.1 hWC.2.2.1
-    have hsz7 : (L.appendNode C).size = 9 := by
-      rw [PlaneForest.size_appendNode, size_of_mem_canonForests mL L hLmem, size_of_mem_canonForests (8 - mL) C hCmem]
+    have hsz7 : (L.appendNode C).size = 10 := by
+      rw [PlaneForest.size_appendNode, size_of_mem_canonForests mL L hLmem, size_of_mem_canonForests (9 - mL) C hCmem]
       omega
     rw [heqF, hsz7]
     refine ⟨hconv.1, ?_⟩

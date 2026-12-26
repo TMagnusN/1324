@@ -10,7 +10,7 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Deriv
 namespace Av1324C30aLB
 
 
-def S_INT : Int := 1000000000000
+def S_INT : Int := 100000000000000
 
 noncomputable def S_REAL : ℝ := (S_INT : ℝ)
 

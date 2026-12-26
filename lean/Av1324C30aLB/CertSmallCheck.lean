@@ -3,461 +3,36 @@
 module
 
 public import Av1324C30aLB.CertMirror
+public import Av1324C30aLB.CertForestParams
 public import Av1324C30aLB.CertLast
+public import Av1324C30aLB.CertLayerRightWL
+public import Av1324C30aLB.CertLayerJoinWL
+public import Av1324C30aLB.CertLayerPointWL
+public import Av1324C30aLB.CertLayerRightWC
+public import Av1324C30aLB.CertLayerRightOF
+public import Av1324C30aLB.CertLayerJoinWC
+public import Av1324C30aLB.CertLayerJoinOF
+public import Av1324C30aLB.CertLayerRho
+public import Av1324C30aLB.CertLayerMir
 
 @[expose] public section
-
 namespace Av1324C30aLB
 
 set_option Elab.async false
-open Chunks
-
-noncomputable def qVal : ℝ := ((1226773 : ℝ) / 10000000)
-noncomputable def vVal : ℝ := ((327337 : ℝ) / 125000)
-
-noncomputable def ptsVal (k : Fin 8) : ℝ :=
-  match k.val with
-  | 0 => (1 - qVal)⁻¹
-  | 1 => ((31 : ℝ) / 25)
-  | 2 => ((273 : ℝ) / 200)
-  | 3 => ((301 : ℝ) / 200)
-  | 4 => ((329 : ℝ) / 200)
-  | 5 => ((359 : ℝ) / 200)
-  | 6 => ((389 : ℝ) / 200)
-  | _ => ((21 : ℝ) / 10)
-
-lemma qVal_pos : 0 < qVal := by unfold qVal; norm_num
-lemma qVal_lt_half : qVal < 1 / 2 := by unfold qVal; norm_num
-lemma qVal_mul_vVal_lt_one : qVal * vVal < 1 := by unfold qVal vVal; norm_num
-lemma rVal_lt_vVal : (1 - qVal)⁻¹ < vVal := by unfold qVal vVal; norm_num
-lemma ptsVal_zero : ptsVal ⟨0, by omega⟩ = (1 - qVal)⁻¹ := rfl
-lemma ptsVal_rng : ∀ k : Fin 8, k.val ≠ 0 → (1 - qVal)⁻¹ < ptsVal k ∧ ptsVal k < vVal := by
-  intro k hk; fin_cases k <;> simp_all [ptsVal, qVal, vVal] <;> norm_num
-
-lemma wlParamsVal_ok : WLParamsOk qVal vVal ptsVal wlParamsVal := by
-  refine ⟨?_, by decide, ?_, by decide, ?_, by decide, ?_, by decide, ?_, ?_⟩
-  · unfold ivMem wlParamsVal qVal vVal S_REAL S_INT; norm_num
-  · unfold ivMem wlParamsVal qVal vVal S_REAL S_INT; norm_num
-  · unfold ivMem wlParamsVal qVal S_REAL S_INT; norm_num
-  · unfold ivMem wlParamsVal qVal S_REAL S_INT; norm_num
-  · intro k hk
-    fin_cases k <;> simp_all [ptsVal, wlParamsVal, ivMem, qVal, S_REAL, S_INT] <;> norm_num
-  · intro d hd
-    have hd' : d = 0 ∨ d = 1 ∨ d = 2 ∨ d = 3 ∨ d = 4 ∨ d = 5 ∨ d = 6 ∨ d = 7 ∨ d = 8 ∨ d = 9 := by omega
-    rcases hd' with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-      (unfold ivMem wlParamsVal qVal S_REAL S_INT; dsimp only [List.getD]; norm_num)
-
-lemma dualParamsVal_ok : DualParamsOk dualParamsVal := by
-  have hq_br : ivMem qRho qRhoIvData := by
-    have h := qRho_bracket (q_lo := (180857630746 : ℝ) / S_REAL) (q_hi := (180857630749 : ℝ) / S_REAL)
-      (by unfold S_REAL S_INT; norm_num) (by unfold S_REAL S_INT; norm_num) (by unfold S_REAL S_INT; norm_num)
-      (by unfold rhoDom S_REAL S_INT; norm_num) (by unfold rhoDom S_REAL S_INT; norm_num)
-    exact ⟨le_of_lt h.1, le_of_lt h.2⟩
-  exact buildDualParams_sound hq_br (by decide +kernel) (by decide +kernel) (by decide +kernel)
-    (by decide +kernel) (by decide +kernel) (by decide +kernel)
-
-lemma cert_wl0 : wlTableData.getD 0 [] = [wlNilNode] := by decide +kernel
-lemma cert_rl_0 : checkRLTableStep wlParamsVal wlTableData rlTableData 0 = true := by decide +kernel
-lemma cert_rl_1 : checkRLTableStep wlParamsVal wlTableData rlTableData 1 = true := by decide +kernel
-lemma cert_rl_2 : checkRLTableStep wlParamsVal wlTableData rlTableData 2 = true := by decide +kernel
-lemma cert_rl_3 : checkRLTableStep wlParamsVal wlTableData rlTableData 3 = true := by decide +kernel
-lemma cert_rl_4 : checkRLTableStep wlParamsVal wlTableData rlTableData 4 = true := by decide +kernel
-lemma cert_rl_5 : checkRLTableStep wlParamsVal wlTableData rlTableData 5 = true := by decide +kernel
-lemma cert_rl_6 : checkRLTableStep wlParamsVal wlTableData rlTableData 6 = true := by decide +kernel
-lemma cert_rl_7 : checkRLTableStep wlParamsVal wlTableData rlTableData 7 = true := by decide +kernel
-lemma cert_rl_8 : checkRLTableStep wlParamsVal wlTableData rlTableData 8 = true := by
-  unfold checkRLTableStep
-  refine finishSame (n := 1430) ?_ (by decide +kernel) (by decide +kernel)
-  refine joinSame (n := 768) (m := 662) ?_ ?_
-  · refine joinSame (n := 256) (m := 512) ?_ ?_
-    · as_aux_lemma =>
-        unfold same
-        apply beq_iff_eq.mp
-        decide +kernel
-    · refine joinSame (n := 256) (m := 256) ?_ ?_
-      · as_aux_lemma =>
-          unfold same
-          apply beq_iff_eq.mp
-          decide +kernel
-      · as_aux_lemma =>
-          unfold same
-          apply beq_iff_eq.mp
-          decide +kernel
-  · refine joinSame (n := 256) (m := 406) ?_ ?_
-    · as_aux_lemma =>
-        unfold same
-        apply beq_iff_eq.mp
-        decide +kernel
-    · refine joinSame (n := 256) (m := 150) ?_ ?_
-      · as_aux_lemma =>
-          unfold same
-          apply beq_iff_eq.mp
-          decide +kernel
-      · as_aux_lemma =>
-          unfold same
-          apply beq_iff_eq.mp
-          decide +kernel
-lemma cert_wl_1 : checkWLTableStep wlTableData rlTableData 1 = true := by decide +kernel
-lemma cert_wl_2 : checkWLTableStep wlTableData rlTableData 2 = true := by decide +kernel
-lemma cert_wl_3 : checkWLTableStep wlTableData rlTableData 3 = true := by decide +kernel
-lemma cert_wl_4 : checkWLTableStep wlTableData rlTableData 4 = true := by decide +kernel
-lemma cert_wl_5 : checkWLTableStep wlTableData rlTableData 5 = true := by decide +kernel
-lemma cert_wl_6 : checkWLTableStep wlTableData rlTableData 6 = true := by decide +kernel
-lemma cert_wl_7 : checkWLTableStep wlTableData rlTableData 7 = true := by decide +kernel
-lemma cert_wl_8 : checkWLTableStep wlTableData rlTableData 8 = true := by
-  unfold checkWLTableStep
-  refine finishSame (n := 1430) ?_ (by decide +kernel) (by decide +kernel)
-  refine joinSame (n := 768) (m := 662) ?_ ?_
-  · refine joinSame (n := 256) (m := 512) ?_ ?_
-    · as_aux_lemma =>
-        unfold same
-        apply beq_iff_eq.mp
-        decide +kernel
-    · refine joinSame (n := 256) (m := 256) ?_ ?_
-      · as_aux_lemma =>
-          unfold same
-          apply beq_iff_eq.mp
-          decide +kernel
-      · as_aux_lemma =>
-          unfold same
-          apply beq_iff_eq.mp
-          decide +kernel
-  · refine joinSame (n := 256) (m := 406) ?_ ?_
-    · as_aux_lemma =>
-        unfold same
-        apply beq_iff_eq.mp
-        decide +kernel
-    · refine joinSame (n := 256) (m := 150) ?_ ?_
-      · as_aux_lemma =>
-          unfold same
-          apply beq_iff_eq.mp
-          decide +kernel
-      · as_aux_lemma =>
-          unfold same
-          apply beq_iff_eq.mp
-          decide +kernel
-lemma cert_Ysmall_0 : checkNodesYBound 1000000000 (wlTableData.getD 0 []) (YsmallData.getD 0 []) = true := by decide +kernel
-lemma cert_Ysmall_1 : checkNodesYBound 1000000000 (wlTableData.getD 1 []) (YsmallData.getD 1 []) = true := by decide +kernel
-lemma cert_Ysmall_2 : checkNodesYBound 1000000000 (wlTableData.getD 2 []) (YsmallData.getD 2 []) = true := by decide +kernel
-lemma cert_Ysmall_3 : checkNodesYBound 1000000000 (wlTableData.getD 3 []) (YsmallData.getD 3 []) = true := by decide +kernel
-lemma cert_Ysmall_4 : checkNodesYBound 1000000000 (wlTableData.getD 4 []) (YsmallData.getD 4 []) = true := by decide +kernel
-lemma cert_Ysmall_5 : checkNodesYBound 1000000000 (wlTableData.getD 5 []) (YsmallData.getD 5 []) = true := by decide +kernel
-lemma cert_Ysmall_6 : checkNodesYBound 1000000000 (wlTableData.getD 6 []) (YsmallData.getD 6 []) = true := by decide +kernel
-lemma cert_Ysmall_7 : checkNodesYBound 1000000000 (wlTableData.getD 7 []) (YsmallData.getD 7 []) = true := by decide +kernel
-lemma cert_Ysmall_8 : checkNodesYBound 1000000000 (wlTableData.getD 8 []) (YsmallData.getD 8 []) = true := by
-  unfold checkNodesYBound
-  refine finishEvery (n := 1430) ?_ (by decide +kernel)
-  refine joinEvery (n := 512) (m := 918) ?_ ?_
-  · as_aux_lemma =>
-      unfold every
-      decide +kernel
-  · refine joinEvery (n := 512) (m := 406) ?_ ?_
-    · as_aux_lemma =>
-        unfold every
-        decide +kernel
-    · as_aux_lemma =>
-        unfold every
-        decide +kernel
-lemma cert_YRsmall_0 : checkNodesYBound 1000000000 (rlTableData.getD 0 []) (YRsmallData.getD 0 []) = true := by decide +kernel
-lemma cert_YRsmall_1 : checkNodesYBound 1000000000 (rlTableData.getD 1 []) (YRsmallData.getD 1 []) = true := by decide +kernel
-lemma cert_YRsmall_2 : checkNodesYBound 1000000000 (rlTableData.getD 2 []) (YRsmallData.getD 2 []) = true := by decide +kernel
-lemma cert_YRsmall_3 : checkNodesYBound 1000000000 (rlTableData.getD 3 []) (YRsmallData.getD 3 []) = true := by decide +kernel
-lemma cert_YRsmall_4 : checkNodesYBound 1000000000 (rlTableData.getD 4 []) (YRsmallData.getD 4 []) = true := by decide +kernel
-lemma cert_YRsmall_5 : checkNodesYBound 1000000000 (rlTableData.getD 5 []) (YRsmallData.getD 5 []) = true := by decide +kernel
-lemma cert_YRsmall_6 : checkNodesYBound 1000000000 (rlTableData.getD 6 []) (YRsmallData.getD 6 []) = true := by decide +kernel
-lemma cert_YRsmall_7 : checkNodesYBound 1000000000 (rlTableData.getD 7 []) (YRsmallData.getD 7 []) = true := by decide +kernel
-lemma cert_YRsmall_8 : checkNodesYBound 1000000000 (rlTableData.getD 8 []) (YRsmallData.getD 8 []) = true := by
-  unfold checkNodesYBound
-  refine finishEvery (n := 1430) ?_ (by decide +kernel)
-  refine joinEvery (n := 512) (m := 918) ?_ ?_
-  · as_aux_lemma =>
-      unfold every
-      decide +kernel
-  · refine joinEvery (n := 512) (m := 406) ?_ ?_
-    · as_aux_lemma =>
-        unfold every
-        decide +kernel
-    · as_aux_lemma =>
-        unfold every
-        decide +kernel
-lemma cert_y0_0 : checkY0TableSmall wlTableData y0TableData 0 = true := by decide +kernel
-lemma cert_y0_1 : checkY0TableSmall wlTableData y0TableData 1 = true := by decide +kernel
-lemma cert_y0_2 : checkY0TableSmall wlTableData y0TableData 2 = true := by decide +kernel
-lemma cert_y0_3 : checkY0TableSmall wlTableData y0TableData 3 = true := by decide +kernel
-lemma cert_y0_4 : checkY0TableSmall wlTableData y0TableData 4 = true := by decide +kernel
-lemma cert_y0_5 : checkY0TableSmall wlTableData y0TableData 5 = true := by decide +kernel
-lemma cert_y0_6 : checkY0TableSmall wlTableData y0TableData 6 = true := by decide +kernel
-lemma cert_y0_7 : checkY0TableSmall wlTableData y0TableData 7 = true := by decide +kernel
-lemma cert_y0_8 : checkY0TableSmall wlTableData y0TableData 8 = true := by
-  unfold checkY0TableSmall
-  refine finishSame (n := 1430) ?_ (by decide +kernel) (by decide +kernel)
-  refine joinSame (n := 768) (m := 662) ?_ ?_
-  · refine joinSame (n := 256) (m := 512) ?_ ?_
-    · as_aux_lemma =>
-        unfold same
-        apply beq_iff_eq.mp
-        decide +kernel
-    · refine joinSame (n := 256) (m := 256) ?_ ?_
-      · as_aux_lemma =>
-          unfold same
-          apply beq_iff_eq.mp
-          decide +kernel
-      · as_aux_lemma =>
-          unfold same
-          apply beq_iff_eq.mp
-          decide +kernel
-  · refine joinSame (n := 256) (m := 406) ?_ ?_
-    · as_aux_lemma =>
-        unfold same
-        apply beq_iff_eq.mp
-        decide +kernel
-    · refine joinSame (n := 256) (m := 150) ?_ ?_
-      · as_aux_lemma =>
-          unfold same
-          apply beq_iff_eq.mp
-          decide +kernel
-      · as_aux_lemma =>
-          unfold same
-          apply beq_iff_eq.mp
-          decide +kernel
-lemma cert_wRhoSer : checkWRhoSer dualParamsVal wRhoSerData = true := by decide +kernel
-lemma cert_wc0 : wcTableData.getD 0 [] = [wcNilNode] := by decide +kernel
-lemma cert_of0 : ofTableData.getD 0 [] = [ofNilNode wRhoSerData] := by decide +kernel
-lemma cert_wcR_0 : checkDualRStep dualParamsVal wcTableData wcRTableData 0 = true := by decide +kernel
-lemma cert_wcR_1 : checkDualRStep dualParamsVal wcTableData wcRTableData 1 = true := by decide +kernel
-lemma cert_wcR_2 : checkDualRStep dualParamsVal wcTableData wcRTableData 2 = true := by decide +kernel
-lemma cert_wcR_3 : checkDualRStep dualParamsVal wcTableData wcRTableData 3 = true := by decide +kernel
-lemma cert_wcR_4 : checkDualRStep dualParamsVal wcTableData wcRTableData 4 = true := by decide +kernel
-lemma cert_wcR_5 : checkDualRStep dualParamsVal wcTableData wcRTableData 5 = true := by decide +kernel
-lemma cert_wcR_6 : checkDualRStep dualParamsVal wcTableData wcRTableData 6 = true := by decide +kernel
-lemma cert_wcR_7 : checkDualRStep dualParamsVal wcTableData wcRTableData 7 = true := by decide +kernel
-lemma cert_wcR_8 : checkDualRStep dualParamsVal wcTableData wcRTableData 8 = true := by
-  unfold checkDualRStep
-  refine finishSame (n := 1430) ?_ (by decide +kernel) (by decide +kernel)
-  refine joinSame (n := 768) (m := 662) ?_ ?_
-  · refine joinSame (n := 256) (m := 512) ?_ ?_
-    · as_aux_lemma =>
-        unfold same
-        apply beq_iff_eq.mp
-        decide +kernel
-    · refine joinSame (n := 256) (m := 256) ?_ ?_
-      · as_aux_lemma =>
-          unfold same
-          apply beq_iff_eq.mp
-          decide +kernel
-      · as_aux_lemma =>
-          unfold same
-          apply beq_iff_eq.mp
-          decide +kernel
-  · refine joinSame (n := 256) (m := 406) ?_ ?_
-    · as_aux_lemma =>
-        unfold same
-        apply beq_iff_eq.mp
-        decide +kernel
-    · refine joinSame (n := 256) (m := 150) ?_ ?_
-      · as_aux_lemma =>
-          unfold same
-          apply beq_iff_eq.mp
-          decide +kernel
-      · as_aux_lemma =>
-          unfold same
-          apply beq_iff_eq.mp
-          decide +kernel
-lemma cert_ofR_0 : checkDualRStep dualParamsVal ofTableData ofRTableData 0 = true := by decide +kernel
-lemma cert_ofR_1 : checkDualRStep dualParamsVal ofTableData ofRTableData 1 = true := by decide +kernel
-lemma cert_ofR_2 : checkDualRStep dualParamsVal ofTableData ofRTableData 2 = true := by decide +kernel
-lemma cert_ofR_3 : checkDualRStep dualParamsVal ofTableData ofRTableData 3 = true := by decide +kernel
-lemma cert_ofR_4 : checkDualRStep dualParamsVal ofTableData ofRTableData 4 = true := by decide +kernel
-lemma cert_ofR_5 : checkDualRStep dualParamsVal ofTableData ofRTableData 5 = true := by decide +kernel
-lemma cert_ofR_6 : checkDualRStep dualParamsVal ofTableData ofRTableData 6 = true := by decide +kernel
-lemma cert_ofR_7 : checkDualRStep dualParamsVal ofTableData ofRTableData 7 = true := by decide +kernel
-lemma cert_ofR_8 : checkDualRStep dualParamsVal ofTableData ofRTableData 8 = true := by
-  unfold checkDualRStep
-  refine finishSame (n := 1430) ?_ (by decide +kernel) (by decide +kernel)
-  refine joinSame (n := 768) (m := 662) ?_ ?_
-  · refine joinSame (n := 256) (m := 512) ?_ ?_
-    · as_aux_lemma =>
-        unfold same
-        apply beq_iff_eq.mp
-        decide +kernel
-    · refine joinSame (n := 256) (m := 256) ?_ ?_
-      · as_aux_lemma =>
-          unfold same
-          apply beq_iff_eq.mp
-          decide +kernel
-      · as_aux_lemma =>
-          unfold same
-          apply beq_iff_eq.mp
-          decide +kernel
-  · refine joinSame (n := 256) (m := 406) ?_ ?_
-    · as_aux_lemma =>
-        unfold same
-        apply beq_iff_eq.mp
-        decide +kernel
-    · refine joinSame (n := 256) (m := 150) ?_ ?_
-      · as_aux_lemma =>
-          unfold same
-          apply beq_iff_eq.mp
-          decide +kernel
-      · as_aux_lemma =>
-          unfold same
-          apply beq_iff_eq.mp
-          decide +kernel
-lemma cert_wcS_1 : checkDualStep wcTableData wcRTableData wcTableData 1 = true := by decide +kernel
-lemma cert_wcS_2 : checkDualStep wcTableData wcRTableData wcTableData 2 = true := by decide +kernel
-lemma cert_wcS_3 : checkDualStep wcTableData wcRTableData wcTableData 3 = true := by decide +kernel
-lemma cert_wcS_4 : checkDualStep wcTableData wcRTableData wcTableData 4 = true := by decide +kernel
-lemma cert_wcS_5 : checkDualStep wcTableData wcRTableData wcTableData 5 = true := by decide +kernel
-lemma cert_wcS_6 : checkDualStep wcTableData wcRTableData wcTableData 6 = true := by decide +kernel
-lemma cert_wcS_7 : checkDualStep wcTableData wcRTableData wcTableData 7 = true := by decide +kernel
-lemma cert_wcS_8 : checkDualStep wcTableData wcRTableData wcTableData 8 = true := by
-  unfold checkDualStep
-  refine finishSame (n := 1430) ?_ (by decide +kernel) (by decide +kernel)
-  refine joinSame (n := 768) (m := 662) ?_ ?_
-  · refine joinSame (n := 256) (m := 512) ?_ ?_
-    · as_aux_lemma =>
-        unfold same
-        apply beq_iff_eq.mp
-        decide +kernel
-    · refine joinSame (n := 256) (m := 256) ?_ ?_
-      · as_aux_lemma =>
-          unfold same
-          apply beq_iff_eq.mp
-          decide +kernel
-      · as_aux_lemma =>
-          unfold same
-          apply beq_iff_eq.mp
-          decide +kernel
-  · refine joinSame (n := 256) (m := 406) ?_ ?_
-    · as_aux_lemma =>
-        unfold same
-        apply beq_iff_eq.mp
-        decide +kernel
-    · refine joinSame (n := 256) (m := 150) ?_ ?_
-      · as_aux_lemma =>
-          unfold same
-          apply beq_iff_eq.mp
-          decide +kernel
-      · as_aux_lemma =>
-          unfold same
-          apply beq_iff_eq.mp
-          decide +kernel
-lemma cert_ofS_1 : checkDualStep ofTableData ofRTableData wcTableData 1 = true := by decide +kernel
-lemma cert_ofS_2 : checkDualStep ofTableData ofRTableData wcTableData 2 = true := by decide +kernel
-lemma cert_ofS_3 : checkDualStep ofTableData ofRTableData wcTableData 3 = true := by decide +kernel
-lemma cert_ofS_4 : checkDualStep ofTableData ofRTableData wcTableData 4 = true := by decide +kernel
-lemma cert_ofS_5 : checkDualStep ofTableData ofRTableData wcTableData 5 = true := by decide +kernel
-lemma cert_ofS_6 : checkDualStep ofTableData ofRTableData wcTableData 6 = true := by decide +kernel
-lemma cert_ofS_7 : checkDualStep ofTableData ofRTableData wcTableData 7 = true := by decide +kernel
-lemma cert_ofS_8 : checkDualStep ofTableData ofRTableData wcTableData 8 = true := by
-  unfold checkDualStep
-  refine finishSame (n := 1430) ?_ (by decide +kernel) (by decide +kernel)
-  refine joinSame (n := 768) (m := 662) ?_ ?_
-  · refine joinSame (n := 256) (m := 512) ?_ ?_
-    · as_aux_lemma =>
-        unfold same
-        apply beq_iff_eq.mp
-        decide +kernel
-    · refine joinSame (n := 256) (m := 256) ?_ ?_
-      · as_aux_lemma =>
-          unfold same
-          apply beq_iff_eq.mp
-          decide +kernel
-      · as_aux_lemma =>
-          unfold same
-          apply beq_iff_eq.mp
-          decide +kernel
-  · refine joinSame (n := 256) (m := 406) ?_ ?_
-    · as_aux_lemma =>
-        unfold same
-        apply beq_iff_eq.mp
-        decide +kernel
-    · refine joinSame (n := 256) (m := 150) ?_ ?_
-      · as_aux_lemma =>
-          unfold same
-          apply beq_iff_eq.mp
-          decide +kernel
-      · as_aux_lemma =>
-          unfold same
-          apply beq_iff_eq.mp
-          decide +kernel
-lemma cert_rhoS_0 : checkRhoSmall ofTableData rhoTableData 0 = true := by decide +kernel
-lemma cert_rhoS_1 : checkRhoSmall ofTableData rhoTableData 1 = true := by decide +kernel
-lemma cert_rhoS_2 : checkRhoSmall ofTableData rhoTableData 2 = true := by decide +kernel
-lemma cert_rhoS_3 : checkRhoSmall ofTableData rhoTableData 3 = true := by decide +kernel
-lemma cert_rhoS_4 : checkRhoSmall ofTableData rhoTableData 4 = true := by decide +kernel
-lemma cert_rhoS_5 : checkRhoSmall ofTableData rhoTableData 5 = true := by decide +kernel
-lemma cert_rhoS_6 : checkRhoSmall ofTableData rhoTableData 6 = true := by decide +kernel
-lemma cert_rhoS_7 : checkRhoSmall ofTableData rhoTableData 7 = true := by decide +kernel
-lemma cert_rhoS_8 : checkRhoSmall ofTableData rhoTableData 8 = true := by
-  unfold checkRhoSmall
-  refine finishSame (n := 1430) ?_ (by decide +kernel) (by decide +kernel)
-  refine joinSame (n := 768) (m := 662) ?_ ?_
-  · refine joinSame (n := 256) (m := 512) ?_ ?_
-    · as_aux_lemma =>
-        unfold same
-        apply beq_iff_eq.mp
-        decide +kernel
-    · refine joinSame (n := 256) (m := 256) ?_ ?_
-      · as_aux_lemma =>
-          unfold same
-          apply beq_iff_eq.mp
-          decide +kernel
-      · as_aux_lemma =>
-          unfold same
-          apply beq_iff_eq.mp
-          decide +kernel
-  · refine joinSame (n := 256) (m := 406) ?_ ?_
-    · as_aux_lemma =>
-        unfold same
-        apply beq_iff_eq.mp
-        decide +kernel
-    · refine joinSame (n := 256) (m := 150) ?_ ?_
-      · as_aux_lemma =>
-          unfold same
-          apply beq_iff_eq.mp
-          decide +kernel
-      · as_aux_lemma =>
-          unfold same
-          apply beq_iff_eq.mp
-          decide +kernel
-lemma cert_mir_0 : checkMirrorPairing 0 (rhoTableData.getD 0 []) (rhoMirTableData.getD 0 []) (mirLocsData.getD 0 []) = true := by decide +kernel
-lemma cert_mir_1 : checkMirrorPairing 1 (rhoTableData.getD 1 []) (rhoMirTableData.getD 1 []) (mirLocsData.getD 1 []) = true := by decide +kernel
-lemma cert_mir_2 : checkMirrorPairing 2 (rhoTableData.getD 2 []) (rhoMirTableData.getD 2 []) (mirLocsData.getD 2 []) = true := by decide +kernel
-lemma cert_mir_3 : checkMirrorPairing 3 (rhoTableData.getD 3 []) (rhoMirTableData.getD 3 []) (mirLocsData.getD 3 []) = true := by decide +kernel
-lemma cert_mir_4 : checkMirrorPairing 4 (rhoTableData.getD 4 []) (rhoMirTableData.getD 4 []) (mirLocsData.getD 4 []) = true := by decide +kernel
-lemma cert_mir_5 : checkMirrorPairing 5 (rhoTableData.getD 5 []) (rhoMirTableData.getD 5 []) (mirLocsData.getD 5 []) = true := by decide +kernel
-lemma cert_mir_6 : checkMirrorPairing 6 (rhoTableData.getD 6 []) (rhoMirTableData.getD 6 []) (mirLocsData.getD 6 []) = true := by decide +kernel
-lemma cert_mir_7 : checkMirrorPairing 7 (rhoTableData.getD 7 []) (rhoMirTableData.getD 7 []) (mirLocsData.getD 7 []) = true := by decide +kernel
-lemma cert_mir_8 : checkMirrorPairing 8 (rhoTableData.getD 8 []) (rhoMirTableData.getD 8 []) (mirLocsData.getD 8 []) = true := by
-  unfold checkMirrorPairing
-  rw [Bool.and_eq_true]
-  refine ⟨by decide +kernel,?_⟩
-  refine finishEvery (n := 1430) ?_ (by decide +kernel)
-  refine joinEvery (n := 512) (m := 918) ?_ ?_
-  · as_aux_lemma =>
-      unfold every
-      decide +kernel
-  · refine joinEvery (n := 512) (m := 406) ?_ ?_
-    · as_aux_lemma =>
-        unfold every
-        decide +kernel
-    · as_aux_lemma =>
-        unfold every
-        decide +kernel
 
 theorem cert_smallWL_sound :
+    (∀ F : PlaneForest, F.size ≤ 10 → ∀ k : Fin 8,
+      Y_pt (wCoeff qVal F) (ptsVal k) vVal ≤ ((YsmallData.getD F.size []).getD k.val 0 : ℝ) / (10000000000 : ℝ)) ∧
     (∀ F : PlaneForest, F.size ≤ 9 → ∀ k : Fin 8,
-      Y_pt (wCoeff qVal F) (ptsVal k) vVal ≤ ((YsmallData.getD F.size []).getD k.val 0 : ℝ) / (1000000000 : ℝ)) ∧
-    (∀ F : PlaneForest, F.size ≤ 8 → ∀ k : Fin 8,
-      Y_pt (R_coeff qVal (wCoeff qVal F)) (ptsVal k) vVal ≤ ((YRsmallData.getD F.size []).getD k.val 0 : ℝ) / (1000000000 : ℝ)) ∧
-    (∀ m ≤ 9, List.Forall₂ (fun (F : PlaneForest) (y0 : Int) => Y_pt (wCoeff qVal F) (1 - qVal)⁻¹ vVal ≤ (y0 : ℝ) / S_REAL)
+      Y_pt (R_coeff qVal (wCoeff qVal F)) (ptsVal k) vVal ≤ ((YRsmallData.getD F.size []).getD k.val 0 : ℝ) / (10000000000 : ℝ)) ∧
+    (∀ m ≤ 10, List.Forall₂ (fun (F : PlaneForest) (y0 : Int) => Y_pt (wCoeff qVal F) (1 - qVal)⁻¹ vVal ≤ (y0 : ℝ) / S_REAL)
       (canonForests m) (y0TableData.getD m [])) := by
-  refine smallWL_tables_sound (DEN_Y := 1000000000) qVal_pos qVal_lt_half qVal_mul_vVal_lt_one rVal_lt_vVal
+  refine smallWL_fast_sound (DEN_Y := 10000000000) qVal_pos qVal_lt_half qVal_mul_vVal_lt_one rVal_lt_vVal
     ptsVal_zero ptsVal_rng (by decide) wlParamsVal_ok wlTableData rlTableData YsmallData YRsmallData y0TableData
-    cert_wl0 ?_ ?_ ?_ ?_ ?_ cert_wl_last
-  · intro m hm; have : m = 0 ∨ m = 1 ∨ m = 2 ∨ m = 3 ∨ m = 4 ∨ m = 5 ∨ m = 6 ∨ m = 7 ∨ m = 8 := by omega
-    rcases this with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    cert_wl0 ?_ ?_ ?_ ?_ ?_ cert_products cert_wl_last
+  · intro m hm
+    have h : m = 0 ∨ m = 1 ∨ m = 2 ∨ m = 3 ∨ m = 4 ∨ m = 5 ∨ m = 6 ∨ m = 7 ∨ m = 8 ∨ m = 9 := by omega
+    rcases h with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
     · exact cert_rl_0
     · exact cert_rl_1
     · exact cert_rl_2
@@ -467,8 +42,10 @@ theorem cert_smallWL_sound :
     · exact cert_rl_6
     · exact cert_rl_7
     · exact cert_rl_8
-  · intro m hm1 hm6; have : m = 1 ∨ m = 2 ∨ m = 3 ∨ m = 4 ∨ m = 5 ∨ m = 6 ∨ m = 7 ∨ m = 8 := by omega
-    rcases this with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    · exact cert_rl_9
+  · intro m hm₁ hm
+    have h : m = 1 ∨ m = 2 ∨ m = 3 ∨ m = 4 ∨ m = 5 ∨ m = 6 ∨ m = 7 ∨ m = 8 ∨ m = 9 := by omega
+    rcases h with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
     · exact cert_wl_1
     · exact cert_wl_2
     · exact cert_wl_3
@@ -477,8 +54,10 @@ theorem cert_smallWL_sound :
     · exact cert_wl_6
     · exact cert_wl_7
     · exact cert_wl_8
-  · intro m hm; have : m = 0 ∨ m = 1 ∨ m = 2 ∨ m = 3 ∨ m = 4 ∨ m = 5 ∨ m = 6 ∨ m = 7 ∨ m = 8 := by omega
-    rcases this with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    · exact cert_wl_9
+  · intro m hm
+    have h : m = 0 ∨ m = 1 ∨ m = 2 ∨ m = 3 ∨ m = 4 ∨ m = 5 ∨ m = 6 ∨ m = 7 ∨ m = 8 ∨ m = 9 := by omega
+    rcases h with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
     · exact cert_Ysmall_0
     · exact cert_Ysmall_1
     · exact cert_Ysmall_2
@@ -488,8 +67,10 @@ theorem cert_smallWL_sound :
     · exact cert_Ysmall_6
     · exact cert_Ysmall_7
     · exact cert_Ysmall_8
-  · intro m hm; have : m = 0 ∨ m = 1 ∨ m = 2 ∨ m = 3 ∨ m = 4 ∨ m = 5 ∨ m = 6 ∨ m = 7 ∨ m = 8 := by omega
-    rcases this with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    · exact cert_Ysmall_9
+  · intro m hm
+    have h : m = 0 ∨ m = 1 ∨ m = 2 ∨ m = 3 ∨ m = 4 ∨ m = 5 ∨ m = 6 ∨ m = 7 ∨ m = 8 ∨ m = 9 := by omega
+    rcases h with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
     · exact cert_YRsmall_0
     · exact cert_YRsmall_1
     · exact cert_YRsmall_2
@@ -499,8 +80,10 @@ theorem cert_smallWL_sound :
     · exact cert_YRsmall_6
     · exact cert_YRsmall_7
     · exact cert_YRsmall_8
-  · intro m hm; have : m = 0 ∨ m = 1 ∨ m = 2 ∨ m = 3 ∨ m = 4 ∨ m = 5 ∨ m = 6 ∨ m = 7 ∨ m = 8 := by omega
-    rcases this with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    · exact cert_YRsmall_9
+  · intro m hm
+    have h : m = 0 ∨ m = 1 ∨ m = 2 ∨ m = 3 ∨ m = 4 ∨ m = 5 ∨ m = 6 ∨ m = 7 ∨ m = 8 ∨ m = 9 := by omega
+    rcases h with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
     · exact cert_y0_0
     · exact cert_y0_1
     · exact cert_y0_2
@@ -510,9 +93,10 @@ theorem cert_smallWL_sound :
     · exact cert_y0_6
     · exact cert_y0_7
     · exact cert_y0_8
+    · exact cert_y0_9
 
 theorem cert_smallRhoMir_sound :
-    ∀ m ≤ 9, List.Forall₂ (fun (F : PlaneForest) (rm : Int) =>
+    ∀ m ≤ 10, List.Forall₂ (fun (F : PlaneForest) (rm : Int) =>
       DerivSummable (OF_coeff qRho F.mirror) (3 / 2) ∧
       (rm : ℝ) / S_REAL ≤ rhoDom ^ F.mirror.size *
         ((5 / 9 : ℝ) * (evalS (OF_coeff qRho F.mirror) (3 / 2)).toReal +
@@ -521,8 +105,8 @@ theorem cert_smallRhoMir_sound :
   have hsrc := smallRhoDom_tables_sound dualParamsVal_ok wRhoSerData cert_wRhoSer
     wcTableData wcRTableData ofTableData ofRTableData rhoTableData cert_wc0 cert_of0
     (fun m hm => by
-      have : m = 0 ∨ m = 1 ∨ m = 2 ∨ m = 3 ∨ m = 4 ∨ m = 5 ∨ m = 6 ∨ m = 7 ∨ m = 8 := by omega
-      rcases this with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+      have h : m = 0 ∨ m = 1 ∨ m = 2 ∨ m = 3 ∨ m = 4 ∨ m = 5 ∨ m = 6 ∨ m = 7 ∨ m = 8 ∨ m = 9 := by omega
+      rcases h with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
       · exact cert_wcR_0
       · exact cert_wcR_1
       · exact cert_wcR_2
@@ -531,10 +115,11 @@ theorem cert_smallRhoMir_sound :
       · exact cert_wcR_5
       · exact cert_wcR_6
       · exact cert_wcR_7
-      · exact cert_wcR_8)
+      · exact cert_wcR_8
+      · exact cert_wcR_9)
     (fun m hm => by
-      have : m = 0 ∨ m = 1 ∨ m = 2 ∨ m = 3 ∨ m = 4 ∨ m = 5 ∨ m = 6 ∨ m = 7 ∨ m = 8 := by omega
-      rcases this with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+      have h : m = 0 ∨ m = 1 ∨ m = 2 ∨ m = 3 ∨ m = 4 ∨ m = 5 ∨ m = 6 ∨ m = 7 ∨ m = 8 ∨ m = 9 := by omega
+      rcases h with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
       · exact cert_ofR_0
       · exact cert_ofR_1
       · exact cert_ofR_2
@@ -543,10 +128,11 @@ theorem cert_smallRhoMir_sound :
       · exact cert_ofR_5
       · exact cert_ofR_6
       · exact cert_ofR_7
-      · exact cert_ofR_8)
-    (fun m hm1 hm6 => by
-      have : m = 1 ∨ m = 2 ∨ m = 3 ∨ m = 4 ∨ m = 5 ∨ m = 6 ∨ m = 7 ∨ m = 8 := by omega
-      rcases this with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+      · exact cert_ofR_8
+      · exact cert_ofR_9)
+    (fun m hm₁ hm => by
+      have h : m = 1 ∨ m = 2 ∨ m = 3 ∨ m = 4 ∨ m = 5 ∨ m = 6 ∨ m = 7 ∨ m = 8 ∨ m = 9 := by omega
+      rcases h with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
       · exact cert_wcS_1
       · exact cert_wcS_2
       · exact cert_wcS_3
@@ -554,10 +140,11 @@ theorem cert_smallRhoMir_sound :
       · exact cert_wcS_5
       · exact cert_wcS_6
       · exact cert_wcS_7
-      · exact cert_wcS_8)
-    (fun m hm1 hm6 => by
-      have : m = 1 ∨ m = 2 ∨ m = 3 ∨ m = 4 ∨ m = 5 ∨ m = 6 ∨ m = 7 ∨ m = 8 := by omega
-      rcases this with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+      · exact cert_wcS_8
+      · exact cert_wcS_9)
+    (fun m hm₁ hm => by
+      have h : m = 1 ∨ m = 2 ∨ m = 3 ∨ m = 4 ∨ m = 5 ∨ m = 6 ∨ m = 7 ∨ m = 8 ∨ m = 9 := by omega
+      rcases h with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
       · exact cert_ofS_1
       · exact cert_ofS_2
       · exact cert_ofS_3
@@ -565,10 +152,11 @@ theorem cert_smallRhoMir_sound :
       · exact cert_ofS_5
       · exact cert_ofS_6
       · exact cert_ofS_7
-      · exact cert_ofS_8)
+      · exact cert_ofS_8
+      · exact cert_ofS_9)
     (fun m hm => by
-      have : m = 0 ∨ m = 1 ∨ m = 2 ∨ m = 3 ∨ m = 4 ∨ m = 5 ∨ m = 6 ∨ m = 7 ∨ m = 8 := by omega
-      rcases this with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+      have h : m = 0 ∨ m = 1 ∨ m = 2 ∨ m = 3 ∨ m = 4 ∨ m = 5 ∨ m = 6 ∨ m = 7 ∨ m = 8 ∨ m = 9 := by omega
+      rcases h with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
       · exact cert_rhoS_0
       · exact cert_rhoS_1
       · exact cert_rhoS_2
@@ -577,15 +165,19 @@ theorem cert_smallRhoMir_sound :
       · exact cert_rhoS_5
       · exact cert_rhoS_6
       · exact cert_rhoS_7
-      · exact cert_rhoS_8)
+      · exact cert_rhoS_8
+      · exact cert_rhoS_9)
     cert_rho_last
   intro m hm
-  by_cases hn : m = 9
+  by_cases h10 : m = 10
   · subst m
-    exact Keys.finishMirror (hsrc 9 le_rfl)
+    exact Keys.finishMirror10 (hsrc 10 le_rfl)
+  by_cases h9 : m = 9
+  · subst m
+    exact Keys.finishMirror9 (hsrc 9 (by omega))
   have hmir : checkMirrorPairing m (rhoTableData.getD m []) (rhoMirTableData.getD m []) (mirLocsData.getD m []) = true := by
-    have : m = 0 ∨ m = 1 ∨ m = 2 ∨ m = 3 ∨ m = 4 ∨ m = 5 ∨ m = 6 ∨ m = 7 ∨ m = 8 := by omega
-    rcases this with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    have h : m = 0 ∨ m = 1 ∨ m = 2 ∨ m = 3 ∨ m = 4 ∨ m = 5 ∨ m = 6 ∨ m = 7 ∨ m = 8 := by omega
+    rcases h with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
     · exact cert_mir_0
     · exact cert_mir_1
     · exact cert_mir_2

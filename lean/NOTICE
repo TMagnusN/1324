@@ -11,14 +11,17 @@ sources retain the definitions, inversion lemmas, greedy projection and
 domino-fibre results. Unused results have been omitted.
 
 Av1324C30aLB/ is adapted from lower-bound-lean/Av1324C30aLB/ at
-4252e532c3b7e68a44d83e863c1b9caf77ea06ec. The target, leaf parameters,
-evaluation interval and compatibility details have been changed. The
-proof retains Du's analytic arguments and LP witnesses. New interval
-tables extend the direct enumeration to all 6,918 forests of size at
-most nine. Chunks, Savings, CertLast, CertSavings, ForestKeys, KeyData
-and CertMirror are additional modules for checking these tables.
+4252e532c3b7e68a44d83e863c1b9caf77ea06ec. The adaptations change the
+target, the leaf estimates, the use of positive correlation, the finite
+forest and moment checks, and their numerical parameters. The sources
+marked Apache-2.0 retain that license. Both upstream licenses are included.
 
-The StackBound/ formalization and the combined result in Solution.lean
-were prepared with AI assistance. They are independent of the upstream
-upper-bound certificate. The lower-bound theorem reuses the sources
-identified above. No submission to an external registry is implied.
+The numerical search builds on G. Du's approach and the comparison with
+N. Tiruviluamala's submission for problem 30a (PR 1504). The latter used
+a Python verifier. The Lean proof here checks its own certificates for
+23,714 plane forests, 8 evaluation points and 1,000 moment entries.
+https://github.com/teorth/optimizationproblems/pull/1504
+
+Magnus's original contributions are available under the MIT license
+in the repository root. The mathematics, search, Lean code and text
+were prepared with AI assistance.

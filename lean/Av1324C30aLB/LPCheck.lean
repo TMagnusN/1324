@@ -78,7 +78,28 @@ structure LPParams where
   r_m1_hi : Int
   c1_hi : List Int
   c2_lo : List Int
-  tau80_hi : List (List Int)
+  tau_hi : List (List Int)
+
+/-- A column of nonnegative certificate data.  All semantic checks below
+are made on the extracted integers themselves. -/
+structure Column where
+  data : ℕ
+  deriving Inhabited
+
+def Column.atIndex (c : Column) (n : ℕ) : Int :=
+  Int.ofNat ((c.data >>> (64 * n)) &&& 0xffffffffffffffff)
+
+/-- Interval enclosures for successive powers of one ratio. -/
+structure BoundsColumn where
+  lo : Column
+  hi : Column
+  deriving Inhabited
+
+def BoundsColumn.atIndex (c : BoundsColumn) (n : ℕ) : Iv :=
+  (c.lo.atIndex n, c.hi.atIndex n)
+
+/-- A table of moment bounds, indexed by the size of a forest. -/
+abbrev MomentTable := ℕ → List Int
 
 def LPParamsOk (q v : ℝ) (pts : Fin 8 → ℝ) (P : LPParams) : Prop :=
   let r := (1 - q)⁻¹
@@ -97,7 +118,7 @@ def LPParamsOk (q v : ℝ) (pts : Fin 8 → ℝ) (P : LPParams) : Prop :=
   (∀ i j : Fin 8, i.val < j.val → pts i < pts j) ∧
   beta ≤ (P.beta_hi : ℝ) / S_REAL ∧
   r - 1 ≤ (P.r_m1_hi : ℝ) / S_REAL ∧
-  (((80 : ℕ) : ℝ) + 1) * (r / v) ≤ (80 : ℕ) ∧
+  (((64 : ℕ) : ℝ) + 1) * (r / v) ≤ (64 : ℕ) ∧
   (∀ k : Fin 8, k.val ≠ 0 →
     let Bk := (1 - q * pts k)⁻¹
     let ck := (r - 1) * pts k / (pts k - r)
@@ -106,22 +127,22 @@ def LPParamsOk (q v : ℝ) (pts : Fin 8 → ℝ) (P : LPParams) : Prop :=
     0 ≤ P.c2_lo.getD k.val 0 ∧
     ((P.c2_lo.getD k.val 0 : Int) : ℝ) / S_REAL ≤ (Bk / Bv) * ck) ∧
   (∀ k i : Fin 8, k.val ≠ 0 → k.val < i.val →
-    ((pts k / v) / (pts i / v)) ^ 80 ≤ (((P.tau80_hi.getD k.val []).getD i.val 0 : Int) : ℝ) / S_REAL)
+    ((pts k / v) / (pts i / v)) ^ 64 ≤ (((P.tau_hi.getD k.val []).getD i.val 0 : Int) : ℝ) / S_REAL)
 
-def checkAPowTable (a_iv : List Iv) (APow : List (List Iv)) : Bool :=
+def checkAPowTable (a_iv : List Iv) (APow : List BoundsColumn) : Bool :=
   (List.range 8).all fun i =>
-    let row := APow.getD i []
+    let row := APow.getD i default
     let ai := a_iv.getD i ivZero
-    row.getD 0 ivZero == ivOne &&
-    (List.range 80).all fun j =>
-      row.getD (j + 1) ivZero == ivMulNonneg (row.getD j ivZero) ai
+    row.atIndex 0 == ivOne &&
+    (List.range 64).all fun j =>
+      row.atIndex (j + 1) == ivMulNonneg (row.atIndex j) ai
 
-lemma checkAPowTable_sound {v : ℝ} {pts : Fin 8 → ℝ} {a_iv : List Iv} {APow : List (List Iv)}
+lemma checkAPowTable_sound {v : ℝ} {pts : Fin 8 → ℝ} {a_iv : List Iv} {APow : List BoundsColumn}
     (ha : ∀ i : Fin 8, ivMem (pts i / v) (a_iv.getD i.val ivZero) ∧ 0 ≤ (a_iv.getD i.val ivZero).1)
     (hchk : checkAPowTable a_iv APow = true) :
-    ∀ i : Fin 8, ∀ j ≤ 80,
-      ivMem ((pts i / v) ^ j) ((APow.getD i.val []).getD j ivZero) ∧
-      0 ≤ ((APow.getD i.val []).getD j ivZero).1 := by
+    ∀ i : Fin 8, ∀ j ≤ 64,
+      ivMem ((pts i / v) ^ j) ((APow.getD i.val default).atIndex j) ∧
+      0 ≤ ((APow.getD i.val default).atIndex j).1 := by
   unfold checkAPowTable at hchk
   simp only [List.all_eq_true, List.mem_range, Bool.and_eq_true, beq_iff_eq] at hchk
   intro i j hj
@@ -137,33 +158,33 @@ lemma checkAPowTable_sound {v : ℝ} {pts : Fin 8 → ℝ} {a_iv : List Iv} {APo
     exact ⟨ivMem_mulNonneg hprev.1 (ha i).1 hprev.2 (ha i).2,
       ivMulNonneg_lo_nonneg hprev.2 (ha i).2⟩
 
-def checkHHiTable (P : LPParams) (APow : List (List Iv)) (HHi : List (List Int)) : Bool :=
-  let a0 := APow.getD 0 []
-  let h0 := HHi.getD 0 []
-  ((List.range 81).all fun j =>
+def checkHHiTable (P : LPParams) (APow : List BoundsColumn) (HHi : List Column) : Bool :=
+  let a0 := APow.getD 0 default
+  let h0 := HHi.getD 0 default
+  ((List.range 65).all fun j =>
     let fac := S_INT + (j : Int) * P.r_m1_hi
     let t1 := cdiv (P.beta_hi * fac) S_INT
-    h0.getD j 0 == cdiv (t1 * (a0.getD j ivZero).2) S_INT) &&
+    h0.atIndex j == cdiv (t1 * (a0.atIndex j).2) S_INT) &&
   (List.range 7).all fun k0 =>
     let k := k0 + 1
-    let ak := APow.getD k []
-    let hk := HHi.getD k []
+    let ak := APow.getD k default
+    let hk := HHi.getD k default
     let c1k := P.c1_hi.getD k 0
     let c2k := P.c2_lo.getD k 0
-    (List.range 81).all fun j =>
-      hk.getD j 0 == cdiv (c1k * (ak.getD j ivZero).2) S_INT - fdiv (c2k * (a0.getD j ivZero).1) S_INT
+    (List.range 65).all fun j =>
+      hk.atIndex j == cdiv (c1k * (ak.atIndex j).2) S_INT - fdiv (c2k * (a0.atIndex j).1) S_INT
 
 lemma checkHHiTable_sound {q v : ℝ} {pts : Fin 8 → ℝ} {P : LPParams}
-    {APow : List (List Iv)} {HHi : List (List Int)}
+    {APow : List BoundsColumn} {HHi : List Column}
     (hq0 : 0 < q) (hq1 : q < 1 / 2) (hqv : q * v < 1) (hrv : (1 - q)⁻¹ < v)
     (hpts0 : pts ⟨0, by omega⟩ = (1 - q)⁻¹)
     (hpts_rng : ∀ k : Fin 8, k.val ≠ 0 → (1 - q)⁻¹ < pts k ∧ pts k < v)
     (hP : LPParamsOk q v pts P)
-    (hAPow : ∀ i : Fin 8, ∀ j ≤ 80,
-      ivMem ((pts i / v) ^ j) ((APow.getD i.val []).getD j ivZero) ∧
-      0 ≤ ((APow.getD i.val []).getD j ivZero).1)
+    (hAPow : ∀ i : Fin 8, ∀ j ≤ 64,
+      ivMem ((pts i / v) ^ j) ((APow.getD i.val default).atIndex j) ∧
+      0 ≤ ((APow.getD i.val default).atIndex j).1)
     (hchk : checkHHiTable P APow HHi = true) :
-    ∀ k : Fin 8, ∀ j ≤ 80, H_kern q v pts k j ≤ (((HHi.getD k.val []).getD j 0 : Int) : ℝ) / S_REAL := by
+    ∀ k : Fin 8, ∀ j ≤ 64, H_kern q v pts k j ≤ (((HHi.getD k.val default).atIndex j : Int) : ℝ) / S_REAL := by
   have hS := S_REAL_pos
   set r := (1 - q)⁻¹
   set Bv := (1 - q * v)⁻¹
@@ -210,15 +231,15 @@ lemma checkHHiTable_sound {q v : ℝ} {pts : Fin 8 → ℝ} {P : LPParams}
     have ha0_nn : 0 ≤ (r / v) ^ j := pow_nonneg (div_nonneg (le_of_lt hr_pos) (le_of_lt hv_pos)) j
     have hm2 := mul_le_mul ht1_le ha0.2 ha0_nn (le_trans ht1_nn ht1_le)
     have hrew2 : ((cdiv (P.beta_hi * (S_INT + (j : Int) * P.r_m1_hi)) S_INT : Int) : ℝ) / S_REAL *
-        (((APow.getD 0 []).getD j ivZero).2 : ℝ) / S_REAL =
-        ((((cdiv (P.beta_hi * (S_INT + (j : Int) * P.r_m1_hi)) S_INT * ((APow.getD 0 []).getD j ivZero).2 : Int) : ℝ) / S_REAL)) / S_REAL := by
+        (((APow.getD 0 default).atIndex j).2 : ℝ) / S_REAL =
+        ((((cdiv (P.beta_hi * (S_INT + (j : Int) * P.r_m1_hi)) S_INT * ((APow.getD 0 default).atIndex j).2 : Int) : ℝ) / S_REAL)) / S_REAL := by
       push_cast; unfold S_REAL; ring
     have hgoal_eq : (1 - q * (1 - q)⁻¹)⁻¹ / (1 - q * v)⁻¹ * ((1 - q)⁻¹ / v) ^ j * (1 + (j : ℝ) * ((1 - q)⁻¹ - 1)) =
         beta * (1 + (j : ℝ) * (r - 1)) * (r / v) ^ j := by dsimp only [r, Bv, beta]; ring
     rw [hgoal_eq]
     have hmul_rew : ((cdiv (P.beta_hi * (S_INT + (j : Int) * P.r_m1_hi)) S_INT : Int) : ℝ) / S_REAL *
-        ((((APow.getD 0 []).getD j ivZero).2 : ℝ) / S_REAL) =
-        (((cdiv (P.beta_hi * (S_INT + (j : Int) * P.r_m1_hi)) S_INT * ((APow.getD 0 []).getD j ivZero).2 : Int) : ℝ) / S_REAL) / S_REAL := by
+        ((((APow.getD 0 default).atIndex j).2 : ℝ) / S_REAL) =
+        (((cdiv (P.beta_hi * (S_INT + (j : Int) * P.r_m1_hi)) S_INT * ((APow.getD 0 default).atIndex j).2 : Int) : ℝ) / S_REAL) / S_REAL := by
       push_cast; unfold S_REAL; ring
     rw [hmul_rew] at hm2
     exact le_trans hm2 (div_le_div_of_nonneg_right (div_le_cdiv S_INT_pos) (le_of_lt hS))
@@ -241,20 +262,20 @@ lemma checkHHiTable_sound {q v : ℝ} {pts : Fin 8 → ℝ} {P : LPParams}
       mul_nonneg (div_nonneg hBk_nn (le_of_lt hBv_pos)) (by linarith)
     have hak_nn : 0 ≤ (pts k / v) ^ j := pow_nonneg (div_nonneg (le_of_lt hsk_pos) (le_of_lt hv_pos)) j
     have hpos_le : ((1 - q * pts k)⁻¹ / Bv) * (1 + (r - 1) * pts k / (pts k - r)) * (pts k / v) ^ j ≤
-        ((cdiv (P.c1_hi.getD k.val 0 * ((APow.getD k.val []).getD j ivZero).2) S_INT : Int) : ℝ) / S_REAL := by
+        ((cdiv (P.c1_hi.getD k.val 0 * ((APow.getD k.val default).atIndex j).2) S_INT : Int) : ℝ) / S_REAL := by
       have hm := mul_le_mul hck_info.2.1 hak.2 hak_nn (le_trans hc1_nn hck_info.2.1)
-      have hrew : ((P.c1_hi.getD k.val 0 : Int) : ℝ) / S_REAL * ((((APow.getD k.val []).getD j ivZero).2 : ℝ) / S_REAL) =
-          (((P.c1_hi.getD k.val 0 * ((APow.getD k.val []).getD j ivZero).2 : Int) : ℝ) / S_REAL) / S_REAL := by
+      have hrew : ((P.c1_hi.getD k.val 0 : Int) : ℝ) / S_REAL * ((((APow.getD k.val default).atIndex j).2 : ℝ) / S_REAL) =
+          (((P.c1_hi.getD k.val 0 * ((APow.getD k.val default).atIndex j).2 : Int) : ℝ) / S_REAL) / S_REAL := by
         push_cast; unfold S_REAL; ring
       rw [hrew] at hm
       exact le_trans hm (div_le_div_of_nonneg_right (div_le_cdiv S_INT_pos) (le_of_lt hS))
-    have hneg_le : ((fdiv (P.c2_lo.getD k.val 0 * ((APow.getD 0 []).getD j ivZero).1) S_INT : Int) : ℝ) / S_REAL ≤
+    have hneg_le : ((fdiv (P.c2_lo.getD k.val 0 * ((APow.getD 0 default).atIndex j).1) S_INT : Int) : ℝ) / S_REAL ≤
         ((1 - q * pts k)⁻¹ / Bv) * ((r - 1) * pts k / (pts k - r)) * (r / v) ^ j := by
       have hc2_loR : (0 : ℝ) ≤ (P.c2_lo.getD k.val 0 : ℝ) / S_REAL := div_nonneg (by exact_mod_cast hck_info.2.2.1) (le_of_lt hS)
-      have ha0_loR : (0 : ℝ) ≤ (((APow.getD 0 []).getD j ivZero).1 : ℝ) / S_REAL := div_nonneg (by exact_mod_cast ha0_lo_nn) (le_of_lt hS)
+      have ha0_loR : (0 : ℝ) ≤ (((APow.getD 0 default).atIndex j).1 : ℝ) / S_REAL := div_nonneg (by exact_mod_cast ha0_lo_nn) (le_of_lt hS)
       have hm := mul_le_mul hck_info.2.2.2 ha0.1 ha0_loR (le_trans hc2_loR hck_info.2.2.2)
-      have hrew : (((P.c2_lo.getD k.val 0 * ((APow.getD 0 []).getD j ivZero).1 : Int) : ℝ) / (S_INT : ℝ)) / S_REAL =
-          ((P.c2_lo.getD k.val 0 : Int) : ℝ) / S_REAL * ((((APow.getD 0 []).getD j ivZero).1 : ℝ) / S_REAL) := by
+      have hrew : (((P.c2_lo.getD k.val 0 * ((APow.getD 0 default).atIndex j).1 : Int) : ℝ) / (S_INT : ℝ)) / S_REAL =
+          ((P.c2_lo.getD k.val 0 : Int) : ℝ) / S_REAL * ((((APow.getD 0 default).atIndex j).1 : ℝ) / S_REAL) := by
         push_cast; unfold S_REAL; ring
       exact le_trans (div_le_div_of_nonneg_right (fdiv_le_div S_INT_pos) (le_of_lt hS)) (by rw [hrew]; exact hm)
     push_cast
@@ -366,14 +387,14 @@ private lemma sparse_foldl_eq_fin_sum {ws : List (Nat × Int)} (hbd : ∀ p ∈ 
     rw [hsingle]
     congr 2; ext; simp [Nat.mod_eq_of_lt ha]
 
-def checkLPFiniteJ (APow : List (List Iv)) (a0 : List Iv) (hk : List Int)
+def checkLPFiniteJ (APow : List BoundsColumn) (a0 : BoundsColumn) (hk : Column)
     (wLo : List (Nat × Int)) (wcLo cRHi : Int) : Bool :=
-  (List.range 81).all fun j =>
-    let lhs := wLo.foldl (fun acc p => acc + p.2 * ((APow.getD p.1 []).getD j ivZero).1) (wcLo * S_INT)
-    let rhs := hk.getD j 0 * S_INT + cRHi * (a0.getD j ivZero).2
+  (List.range 65).all fun j =>
+    let lhs := wLo.foldl (fun acc p => acc + p.2 * ((APow.getD p.1 default).atIndex j).1) (wcLo * S_INT)
+    let rhs := hk.atIndex j * S_INT + cRHi * (a0.atIndex j).2
     rhs ≤ lhs
 
-def checkLPEntry (P : LPParams) (APow : List (List Iv)) (HHi : List (List Int))
+def checkLPEntry (P : LPParams) (APow : List BoundsColumn) (HHi : List Column)
     (Yrow : List Int) (k : Nat) (e : LPEntry) : Bool :=
   if !(0 < e.R && e.R ≤ P.DEN_Y) then false
   else if e.closed then
@@ -386,27 +407,27 @@ def checkLPEntry (P : LPParams) (APow : List (List Iv)) (HHi : List (List Int))
     (let wLo := e.wSparse.map (fun p => (p.1, fdiv (p.2 * S_INT) P.DEN_W))
      let wcLo := fdiv (e.wc * S_INT) P.DEN_W
      let cRHi := cdiv (P.c_num * e.R * S_INT) (P.c_den * P.DEN_Y)
-     let a0 := APow.getD 0 []
-     let hk := HHi.getD k []
+     let a0 := APow.getD 0 default
+     let hk := HHi.getD k default
      checkLPFiniteJ APow a0 hk wLo wcLo cRHi &&
      (if k = 0 then
-        let betaFacJ := cdiv (P.beta_hi * (S_INT + 80 * P.r_m1_hi)) S_INT
-        cdiv ((betaFacJ + cRHi) * (a0.getD 80 ivZero).2) S_INT ≤ wcLo
+        let betaFacJ := cdiv (P.beta_hi * (S_INT + 64 * P.r_m1_hi)) S_INT
+        cdiv ((betaFacJ + cRHi) * (a0.atIndex 64).2) S_INT ≤ wcLo
       else
         let c1k := P.c1_hi.getD k 0
-        wLo.any (fun p => k < p.1 && cdiv (c1k * ((P.tau80_hi.getD k []).getD p.1 0)) S_INT ≤ p.2) ||
-        cdiv (c1k * ((APow.getD k []).getD 80 ivZero).2) S_INT ≤ wcLo))
+        wLo.any (fun p => k < p.1 && cdiv (c1k * ((P.tau_hi.getD k []).getD p.1 0)) S_INT ≤ p.2) ||
+        cdiv (c1k * ((APow.getD k default).atIndex 64).2) S_INT ≤ wcLo))
 
 lemma checkLPEntry_sound {q v : ℝ} {pts : Fin 8 → ℝ} {P : LPParams}
-    {APow : List (List Iv)} {HHi : List (List Int)} {Yrow : List Int}
+    {APow : List BoundsColumn} {HHi : List Column} {Yrow : List Int}
     (hq0 : 0 < q) (hq1 : q < 1 / 2) (hqv : q * v < 1) (hrv : (1 - q)⁻¹ < v)
     (hpts0 : pts ⟨0, by omega⟩ = (1 - q)⁻¹)
     (hpts_rng : ∀ k : Fin 8, k.val ≠ 0 → (1 - q)⁻¹ < pts k ∧ pts k < v)
     (hP : LPParamsOk q v pts P)
-    (hAPow : ∀ i : Fin 8, ∀ j ≤ 80,
-      ivMem ((pts i / v) ^ j) ((APow.getD i.val []).getD j ivZero) ∧
-      0 ≤ ((APow.getD i.val []).getD j ivZero).1)
-    (hHHi : ∀ k : Fin 8, ∀ j ≤ 80, H_kern q v pts k j ≤ (((HHi.getD k.val []).getD j 0 : Int) : ℝ) / S_REAL)
+    (hAPow : ∀ i : Fin 8, ∀ j ≤ 64,
+      ivMem ((pts i / v) ^ j) ((APow.getD i.val default).atIndex j) ∧
+      0 ≤ ((APow.getD i.val default).atIndex j).1)
+    (hHHi : ∀ k : Fin 8, ∀ j ≤ 64, H_kern q v pts k j ≤ (((HHi.getD k.val default).atIndex j : Int) : ℝ) / S_REAL)
     {a : ℕ → ENNReal} (ha0 : 1 ≤ a 0) (hfin : evalS a v ≠ ⊤)
     (hY : ∀ i : Fin 8, Y_pt a (pts i) v ≤ ((Yrow.getD i.val 0 : Int) : ℝ) / (P.DEN_Y : ℝ))
     (k : Fin 8) (e : LPEntry)
@@ -530,33 +551,33 @@ lemma checkLPEntry_sound {q v : ℝ} {pts : Fin 8 → ℝ} {P : LPParams}
         H_kern q v pts k j + (((1 - q)⁻¹ - 1) * v / (v - (1 - q)⁻¹)) * ((e.R : ℝ) / (P.DEN_Y : ℝ)) * ((1 - q)⁻¹ / v) ^ j ≤
           (∑ i : Fin 8, w i * (pts i / v) ^ j) + wc := by
       intro j
-      by_cases hj : j ≤ 80
+      by_cases hj : j ≤ 64
       ·
         unfold checkLPFiniteJ at hfin_chk
         simp only [List.all_eq_true, List.mem_range, decide_eq_true_eq] at hfin_chk
         have hj_int := hfin_chk j (by omega)
         have ha0j := (hAPow ⟨0, by omega⟩ j hj).1; rw [hpts0] at ha0j
         have hLHS_le : H_kern q v pts k j + (((1 - q)⁻¹ - 1) * v / (v - (1 - q)⁻¹)) * ((e.R : ℝ) / (P.DEN_Y : ℝ)) * ((1 - q)⁻¹ / v) ^ j ≤
-            ((((HHi.getD k.val []).getD j 0 * S_INT + cRHi * ((APow.getD 0 []).getD j ivZero).2 : Int) : ℝ)) / (S_REAL * S_REAL) := by
-          have h1 : H_kern q v pts k j ≤ (((HHi.getD k.val []).getD j 0 : Int) : ℝ) / S_REAL := hHHi k j hj
+            ((((HHi.getD k.val default).atIndex j * S_INT + cRHi * ((APow.getD 0 default).atIndex j).2 : Int) : ℝ)) / (S_REAL * S_REAL) := by
+          have h1 : H_kern q v pts k j ≤ (((HHi.getD k.val default).atIndex j : Int) : ℝ) / S_REAL := hHHi k j hj
           have hv_pos : 0 < v := lt_trans (inv_pos.mpr (by linarith)) hrv
           have hc_nn : 0 ≤ ((1 - q)⁻¹ - 1) * v / (v - (1 - q)⁻¹) := by
             have : 1 < (1 - q)⁻¹ := (one_lt_inv₀ (by linarith)).mpr (by linarith)
             exact div_nonneg (mul_nonneg (by linarith) (le_of_lt hv_pos)) (by linarith)
           have ha0_nn : 0 ≤ ((1 - q)⁻¹ / v) ^ j := pow_nonneg (div_nonneg (inv_nonneg.mpr (by linarith)) (le_of_lt hv_pos)) j
           have h2 : (((1 - q)⁻¹ - 1) * v / (v - (1 - q)⁻¹)) * ((e.R : ℝ) / (P.DEN_Y : ℝ)) * ((1 - q)⁻¹ / v) ^ j ≤
-              ((cRHi : ℝ) / S_REAL) * ((((APow.getD 0 []).getD j ivZero).2 : ℝ) / S_REAL) :=
+              ((cRHi : ℝ) / S_REAL) * ((((APow.getD 0 default).atIndex j).2 : ℝ) / S_REAL) :=
             mul_le_mul hcR_le ha0j.2 ha0_nn (le_trans (mul_nonneg hc_nn hR_nn) hcR_le)
-          have hrew : ((((HHi.getD k.val []).getD j 0 * S_INT + cRHi * ((APow.getD 0 []).getD j ivZero).2 : Int) : ℝ)) / (S_REAL * S_REAL) =
-              (((HHi.getD k.val []).getD j 0 : Int) : ℝ) / S_REAL + ((cRHi : ℝ) / S_REAL) * ((((APow.getD 0 []).getD j ivZero).2 : ℝ) / S_REAL) := by
+          have hrew : ((((HHi.getD k.val default).atIndex j * S_INT + cRHi * ((APow.getD 0 default).atIndex j).2 : Int) : ℝ)) / (S_REAL * S_REAL) =
+              (((HHi.getD k.val default).atIndex j : Int) : ℝ) / S_REAL + ((cRHi : ℝ) / S_REAL) * ((((APow.getD 0 default).atIndex j).2 : ℝ) / S_REAL) := by
             push_cast; unfold S_REAL; field_simp [ne_of_gt hS]
           rw [hrew]; linarith only [h1, h2]
         have hRHS_ge : ((((e.wSparse.map (fun p => (p.1, fdiv (p.2 * S_INT) P.DEN_W))).foldl
-            (fun acc p => acc + p.2 * ((APow.getD p.1 []).getD j ivZero).1) (wcLo * S_INT) : Int) : ℝ)) / (S_REAL * S_REAL) ≤
+            (fun acc p => acc + p.2 * ((APow.getD p.1 default).atIndex j).1) (wcLo * S_INT) : Int) : ℝ)) / (S_REAL * S_REAL) ≤
             (∑ i : Fin 8, w i * (pts i / v) ^ j) + wc := by
           have hfold_le : ∀ (l : List (Nat × Int)), (∀ p ∈ l, p.1 < 8 ∧ 0 ≤ p.2) →
               (((l.map (fun p => (p.1, fdiv (p.2 * S_INT) P.DEN_W))).foldl
-                (fun acc p => acc + p.2 * ((APow.getD p.1 []).getD j ivZero).1) 0 : Int) : ℝ) / (S_REAL * S_REAL) ≤
+                (fun acc p => acc + p.2 * ((APow.getD p.1 default).atIndex j).1) 0 : Int) : ℝ) / (S_REAL * S_REAL) ≤
               l.foldl (fun acc p => acc + ((p.2 : ℝ) / (P.DEN_W : ℝ)) * (pts ⟨p.1 % 8, Nat.mod_lt _ (by omega)⟩ / v) ^ j) 0 := by
             intro l
             induction l with
@@ -566,7 +587,7 @@ lemma checkLPEntry_sound {q v : ℝ} {pts : Fin 8 → ℝ} {P : LPParams}
               have ha := hl a List.mem_cons_self
               have ht := fun p hp => hl p (List.mem_cons_of_mem _ hp)
               simp only [List.map_cons, List.foldl_cons, zero_add]
-              rw [foldl_int_add_shift _ _ (fdiv (a.2 * S_INT) P.DEN_W * ((APow.getD a.1 []).getD j ivZero).1)]
+              rw [foldl_int_add_shift _ _ (fdiv (a.2 * S_INT) P.DEN_W * ((APow.getD a.1 default).atIndex j).1)]
               have hshiftR : ∀ (u : List (Nat × Int)) (init : ℝ),
                   u.foldl (fun acc p => acc + ((p.2 : ℝ) / (P.DEN_W : ℝ)) * (pts ⟨p.1 % 8, Nat.mod_lt _ (by omega)⟩ / v) ^ j) init =
                   init + u.foldl (fun acc p => acc + ((p.2 : ℝ) / (P.DEN_W : ℝ)) * (pts ⟨p.1 % 8, Nat.mod_lt _ (by omega)⟩ / v) ^ j) 0 := by
@@ -584,14 +605,14 @@ lemma checkLPEntry_sound {q v : ℝ} {pts : Fin 8 → ℝ} {P : LPParams}
                 have hrew : ((a.2 * S_INT : Int) : ℝ) / (P.DEN_W : ℝ) / S_REAL = (a.2 : ℝ) / (P.DEN_W : ℝ) := by
                   push_cast; unfold S_REAL; field_simp [hSne, ne_of_gt hDW]
                 rw [← hrew]; exact div_le_div_of_nonneg_right hfl (le_of_lt hS)
-              have h2 : ((((APow.getD a.1 []).getD j ivZero).1 : Int) : ℝ) / S_REAL ≤
+              have h2 : ((((APow.getD a.1 default).atIndex j).1 : Int) : ℝ) / S_REAL ≤
                   (pts ⟨a.1 % 8, Nat.mod_lt _ (by omega)⟩ / v) ^ j := by
                 have heq : (⟨a.1 % 8, Nat.mod_lt _ (by omega)⟩ : Fin 8) = ⟨a.1, ha.1⟩ := by ext; exact Nat.mod_eq_of_lt ha.1
                 rw [heq]; exact hai.1.1
               have hm := mul_le_mul h1 h2 (div_nonneg (by exact_mod_cast hai.2) (le_of_lt hS))
                 (div_nonneg (by exact_mod_cast ha.2) (le_of_lt hDW))
-              have hrew2 : ((fdiv (a.2 * S_INT) P.DEN_W : Int) : ℝ) * (((APow.getD a.1 []).getD j ivZero).1 : ℝ) / (S_REAL * S_REAL) =
-                  ((fdiv (a.2 * S_INT) P.DEN_W : Int) : ℝ) / S_REAL * ((((APow.getD a.1 []).getD j ivZero).1 : ℝ) / S_REAL) := by ring
+              have hrew2 : ((fdiv (a.2 * S_INT) P.DEN_W : Int) : ℝ) * (((APow.getD a.1 default).atIndex j).1 : ℝ) / (S_REAL * S_REAL) =
+                  ((fdiv (a.2 * S_INT) P.DEN_W : Int) : ℝ) / S_REAL * ((((APow.getD a.1 default).atIndex j).1 : ℝ) / S_REAL) := by ring
               rwa [hrew2]
           have hsum_w : (∑ i : Fin 8, w i * (pts i / v) ^ j) =
               e.wSparse.foldl (fun acc p => acc + ((p.2 : ℝ) / (P.DEN_W : ℝ)) * (pts ⟨p.1 % 8, Nat.mod_lt _ (by omega)⟩ / v) ^ j) 0 := by
@@ -618,19 +639,19 @@ lemma checkLPEntry_sound {q v : ℝ} {pts : Fin 8 → ℝ} {P : LPParams}
             rw [hrew]; exact hwcLo_le
           have hfl_all := hfold_le e.wSparse hw_ok
           linarith only [hwc_term, hfl_all]
-        have hmid : ((((HHi.getD k.val []).getD j 0 * S_INT + cRHi * ((APow.getD 0 []).getD j ivZero).2 : Int) : ℝ)) / (S_REAL * S_REAL) ≤
+        have hmid : ((((HHi.getD k.val default).atIndex j * S_INT + cRHi * ((APow.getD 0 default).atIndex j).2 : Int) : ℝ)) / (S_REAL * S_REAL) ≤
             ((((e.wSparse.map (fun p => (p.1, fdiv (p.2 * S_INT) P.DEN_W))).foldl
-              (fun acc p => acc + p.2 * ((APow.getD p.1 []).getD j ivZero).1) (wcLo * S_INT) : Int) : ℝ)) / (S_REAL * S_REAL) :=
+              (fun acc p => acc + p.2 * ((APow.getD p.1 default).atIndex j).1) (wcLo * S_INT) : Int) : ℝ)) / (S_REAL * S_REAL) :=
           div_le_div_of_nonneg_right (by exact_mod_cast hj_int) (mul_nonneg (le_of_lt hS) (le_of_lt hS))
         exact le_trans hLHS_le (le_trans hmid hRHS_ge)
       ·
-        have hj80 : 80 ≤ j := by omega
+        have hjJ : 64 ≤ j := by omega
         by_cases hk0 : k.val = 0
         · simp only [hk0, ↓reduceIte, decide_eq_true_eq] at htail_chk
           have hk_eq : k = ⟨0, by omega⟩ := Fin.ext hk0
           rw [hk_eq]
           refine lem_tail_0 (by omega) hq0 hq1 hqv hrv pts hpts_pos hpts_lt ((e.R : ℝ) / (P.DEN_Y : ℝ)) hR_nn
-            w hw_real_nn wc hwc_real_nn 80 ?_ j hj80
+            w hw_real_nn wc hwc_real_nn 64 ?_ j hjJ
           left
           refine ⟨hP'.2.2.2.2.2.2.2.2.2.2.2.2.1, ?_⟩
           set r := (1 - q)⁻¹
@@ -643,47 +664,47 @@ lemma checkLPEntry_sound {q v : ℝ} {pts : Fin 8 → ℝ} {P : LPParams}
           have hqr : q * r < 1 := by nlinarith
           have hbeta_nn : 0 ≤ beta := div_nonneg (inv_nonneg.mpr (by linarith)) (inv_nonneg.mpr (by linarith))
           have hc_nn : 0 ≤ c := div_nonneg (mul_nonneg (by linarith) (le_of_lt hv_pos)) (by linarith)
-          have hfac_le : 1 + ((80 : ℕ) : ℝ) * (r - 1) ≤ (((S_INT + 80 * P.r_m1_hi : Int) : ℝ)) / S_REAL := by
+          have hfac_le : 1 + ((64 : ℕ) : ℝ) * (r - 1) ≤ (((S_INT + 64 * P.r_m1_hi : Int) : ℝ)) / S_REAL := by
             have hrm1 := hP'.2.2.2.2.2.2.2.2.2.2.2.1
-            have hrew : (((S_INT + 80 * P.r_m1_hi : Int) : ℝ)) / S_REAL = 1 + 80 * ((P.r_m1_hi : ℝ) / S_REAL) := by
+            have hrew : (((S_INT + 64 * P.r_m1_hi : Int) : ℝ)) / S_REAL = 1 + 64 * ((P.r_m1_hi : ℝ) / S_REAL) := by
               push_cast; unfold S_REAL; field_simp [hSne]
             rw [hrew]; push_cast; linarith
-          have hbf_le : beta * (1 + ((80 : ℕ) : ℝ) * (r - 1)) ≤
-              ((cdiv (P.beta_hi * (S_INT + 80 * P.r_m1_hi)) S_INT : Int) : ℝ) / S_REAL := by
+          have hbf_le : beta * (1 + ((64 : ℕ) : ℝ) * (r - 1)) ≤
+              ((cdiv (P.beta_hi * (S_INT + 64 * P.r_m1_hi)) S_INT : Int) : ℝ) / S_REAL := by
             have hbeta_le := hP'.2.2.2.2.2.2.2.2.2.2.1
-            have hfac_nn : 0 ≤ 1 + ((80 : ℕ) : ℝ) * (r - 1) := by
+            have hfac_nn : 0 ≤ 1 + ((64 : ℕ) : ℝ) * (r - 1) := by
               have hrm0 : 0 ≤ r - 1 := by linarith
               positivity
             have hm := mul_le_mul hbeta_le hfac_le hfac_nn (le_trans hbeta_nn hbeta_le)
-            have hrew : (P.beta_hi : ℝ) / S_REAL * (((S_INT + 80 * P.r_m1_hi : Int) : ℝ) / S_REAL) =
-                (((P.beta_hi * (S_INT + 80 * P.r_m1_hi) : Int) : ℝ) / S_REAL) / S_REAL := by
+            have hrew : (P.beta_hi : ℝ) / S_REAL * (((S_INT + 64 * P.r_m1_hi : Int) : ℝ) / S_REAL) =
+                (((P.beta_hi * (S_INT + 64 * P.r_m1_hi) : Int) : ℝ) / S_REAL) / S_REAL := by
               push_cast; unfold S_REAL; ring
             rw [hrew] at hm
             exact le_trans hm (div_le_div_of_nonneg_right (div_le_cdiv S_INT_pos) (le_of_lt hS))
-          have hsum_le : beta * (1 + ((80 : ℕ) : ℝ) * (r - 1)) + c * ((e.R : ℝ) / (P.DEN_Y : ℝ)) ≤
-              (((cdiv (P.beta_hi * (S_INT + 80 * P.r_m1_hi)) S_INT + cRHi : Int) : ℝ)) / S_REAL := by
+          have hsum_le : beta * (1 + ((64 : ℕ) : ℝ) * (r - 1)) + c * ((e.R : ℝ) / (P.DEN_Y : ℝ)) ≤
+              (((cdiv (P.beta_hi * (S_INT + 64 * P.r_m1_hi)) S_INT + cRHi : Int) : ℝ)) / S_REAL := by
             push_cast; rw [add_div]; exact add_le_add hbf_le hcR_le
-          have hsum_nn : 0 ≤ beta * (1 + ((80 : ℕ) : ℝ) * (r - 1)) + c * ((e.R : ℝ) / (P.DEN_Y : ℝ)) := by
+          have hsum_nn : 0 ≤ beta * (1 + ((64 : ℕ) : ℝ) * (r - 1)) + c * ((e.R : ℝ) / (P.DEN_Y : ℝ)) := by
             have : 0 ≤ r - 1 := by linarith
             exact add_nonneg (mul_nonneg hbeta_nn (by positivity)) (mul_nonneg hc_nn hR_nn)
-          have ha080 := (hAPow ⟨0, by omega⟩ 80 (le_refl _)).1; rw [hpts0] at ha080
-          have ha0_nn : 0 ≤ (r / v) ^ 80 := pow_nonneg (div_nonneg (inv_nonneg.mpr (by linarith)) (le_of_lt hv_pos)) 80
-          have hm2 := mul_le_mul hsum_le ha080.2 ha0_nn (le_trans hsum_nn hsum_le)
-          have hrew2 : (((cdiv (P.beta_hi * (S_INT + 80 * P.r_m1_hi)) S_INT + cRHi : Int) : ℝ)) / S_REAL *
-              ((((APow.getD 0 []).getD 80 ivZero).2 : ℝ) / S_REAL) =
-              ((((cdiv (P.beta_hi * (S_INT + 80 * P.r_m1_hi)) S_INT + cRHi) * ((APow.getD 0 []).getD 80 ivZero).2 : Int) : ℝ) / S_REAL) / S_REAL := by
+          have ha0J := (hAPow ⟨0, by omega⟩ 64 (le_refl _)).1; rw [hpts0] at ha0J
+          have ha0_nn : 0 ≤ (r / v) ^ 64 := pow_nonneg (div_nonneg (inv_nonneg.mpr (by linarith)) (le_of_lt hv_pos)) 64
+          have hm2 := mul_le_mul hsum_le ha0J.2 ha0_nn (le_trans hsum_nn hsum_le)
+          have hrew2 : (((cdiv (P.beta_hi * (S_INT + 64 * P.r_m1_hi)) S_INT + cRHi : Int) : ℝ)) / S_REAL *
+              ((((APow.getD 0 default).atIndex 64).2 : ℝ) / S_REAL) =
+              ((((cdiv (P.beta_hi * (S_INT + 64 * P.r_m1_hi)) S_INT + cRHi) * ((APow.getD 0 default).atIndex 64).2 : Int) : ℝ) / S_REAL) / S_REAL := by
             push_cast; unfold S_REAL; ring
           rw [hrew2] at hm2
           have hle_cdiv := le_trans hm2 (div_le_div_of_nonneg_right (div_le_cdiv S_INT_pos) (le_of_lt hS))
-          have hle_wcLo : ((cdiv ((cdiv (P.beta_hi * (S_INT + 80 * P.r_m1_hi)) S_INT + cRHi) *
-              ((APow.getD 0 []).getD 80 ivZero).2) S_INT : Int) : ℝ) / S_REAL ≤ (wcLo : ℝ) / S_REAL :=
+          have hle_wcLo : ((cdiv ((cdiv (P.beta_hi * (S_INT + 64 * P.r_m1_hi)) S_INT + cRHi) *
+              ((APow.getD 0 default).atIndex 64).2) S_INT : Int) : ℝ) / S_REAL ≤ (wcLo : ℝ) / S_REAL :=
             div_le_div_of_nonneg_right (by exact_mod_cast htail_chk) (le_of_lt hS)
           exact le_trans (le_trans hle_cdiv hle_wcLo) hwcLo_le
         · simp only [hk0, ↓reduceIte, Bool.or_eq_true, List.any_eq_true, Bool.and_eq_true,
             decide_eq_true_eq, List.mem_map] at htail_chk
           have hck_info := hP'.2.2.2.2.2.2.2.2.2.2.2.2.2.1 k hk0
           refine lem_tail_k hq0 hq1 hqv hrv pts hpts_pos hpts_lt k hk0 (hpts_rng k hk0).1
-            ((e.R : ℝ) / (P.DEN_Y : ℝ)) hR_le1 w hw_real_nn wc hwc_real_nn hck_info.1 80 ?_ j hj80
+            ((e.R : ℝ) / (P.DEN_Y : ℝ)) hR_le1 w hw_real_nn wc hwc_real_nn hck_info.1 64 ?_ j hjJ
           have hv_pos : 0 < v := lt_trans (inv_pos.mpr (by linarith)) hrv
           have hsk_rng := hpts_rng k hk0
           have hqsk : q * pts k < 1 := by nlinarith [hsk_rng.2]
@@ -698,17 +719,17 @@ lemma checkLPEntry_sound {q v : ℝ} {pts : Fin 8 → ℝ} {P : LPParams}
             refine ⟨⟨p.1, hp_lt8⟩, ?_, ?_⟩
             · exact div_lt_div_of_pos_right (hP'.2.2.2.2.2.2.2.2.2.1 k ⟨p.1, hp_lt8⟩ hlt_k) hv_pos
             · have htau := hP'.2.2.2.2.2.2.2.2.2.2.2.2.2.2 k ⟨p.1, hp_lt8⟩ hk0 hlt_k
-              have htau_nn : 0 ≤ ((pts k / v) / (pts ⟨p.1, hp_lt8⟩ / v)) ^ 80 :=
+              have htau_nn : 0 ≤ ((pts k / v) / (pts ⟨p.1, hp_lt8⟩ / v)) ^ 64 :=
                 pow_nonneg (div_nonneg (div_nonneg (le_of_lt (hpts_pos k)) (le_of_lt hv_pos))
-                  (div_nonneg (le_of_lt (hpts_pos ⟨p.1, hp_lt8⟩)) (le_of_lt hv_pos))) 80
+                  (div_nonneg (le_of_lt (hpts_pos ⟨p.1, hp_lt8⟩)) (le_of_lt hv_pos))) 64
               have hm := mul_le_mul hck_info.2.1 htau htau_nn (le_trans hcoeff_nn hck_info.2.1)
               have hrew : ((P.c1_hi.getD k.val 0 : Int) : ℝ) / S_REAL *
-                  ((((P.tau80_hi.getD k.val []).getD p.1 0 : Int) : ℝ) / S_REAL) =
-                  (((P.c1_hi.getD k.val 0 * ((P.tau80_hi.getD k.val []).getD p.1 0) : Int) : ℝ) / S_REAL) / S_REAL := by
+                  ((((P.tau_hi.getD k.val []).getD p.1 0 : Int) : ℝ) / S_REAL) =
+                  (((P.c1_hi.getD k.val 0 * ((P.tau_hi.getD k.val []).getD p.1 0) : Int) : ℝ) / S_REAL) / S_REAL := by
                 push_cast; unfold S_REAL; ring
               rw [hrew] at hm
               have hle1 := le_trans hm (div_le_div_of_nonneg_right (div_le_cdiv S_INT_pos) (le_of_lt hS))
-              have hle2 : ((cdiv (P.c1_hi.getD k.val 0 * ((P.tau80_hi.getD k.val []).getD p.1 0)) S_INT : Int) : ℝ) / S_REAL ≤
+              have hle2 : ((cdiv (P.c1_hi.getD k.val 0 * ((P.tau_hi.getD k.val []).getD p.1 0)) S_INT : Int) : ℝ) / S_REAL ≤
                   ((fdiv (p.2 * S_INT) P.DEN_W : Int) : ℝ) / S_REAL :=
                 div_le_div_of_nonneg_right (by exact_mod_cast htau_int) (le_of_lt hS)
               have hle3 : ((fdiv (p.2 * S_INT) P.DEN_W : Int) : ℝ) / S_REAL ≤ w ⟨p.1, hp_lt8⟩ := by
@@ -720,59 +741,59 @@ lemma checkLPEntry_sound {q v : ℝ} {pts : Fin 8 → ℝ} {P : LPParams}
                 exact le_trans (by rw [← hrew3]; exact div_le_div_of_nonneg_right hf (le_of_lt hS)) hsp
               exact le_trans (le_trans hle1 hle2) hle3
           · right; right
-            have hak80 := (hAPow k 80 (le_refl _)).1
-            have hak_nn : 0 ≤ (pts k / v) ^ 80 := pow_nonneg (div_nonneg (le_of_lt (hpts_pos k)) (le_of_lt hv_pos)) 80
-            have hm := mul_le_mul hck_info.2.1 hak80.2 hak_nn (le_trans hcoeff_nn hck_info.2.1)
+            have hakJ := (hAPow k 64 (le_refl _)).1
+            have hak_nn : 0 ≤ (pts k / v) ^ 64 := pow_nonneg (div_nonneg (le_of_lt (hpts_pos k)) (le_of_lt hv_pos)) 64
+            have hm := mul_le_mul hck_info.2.1 hakJ.2 hak_nn (le_trans hcoeff_nn hck_info.2.1)
             have hrew : ((P.c1_hi.getD k.val 0 : Int) : ℝ) / S_REAL *
-                ((((APow.getD k.val []).getD 80 ivZero).2 : ℝ) / S_REAL) =
-                (((P.c1_hi.getD k.val 0 * ((APow.getD k.val []).getD 80 ivZero).2 : Int) : ℝ) / S_REAL) / S_REAL := by
+                ((((APow.getD k.val default).atIndex 64).2 : ℝ) / S_REAL) =
+                (((P.c1_hi.getD k.val 0 * ((APow.getD k.val default).atIndex 64).2 : Int) : ℝ) / S_REAL) / S_REAL := by
               push_cast; unfold S_REAL; ring
             rw [hrew] at hm
             have hle1 := le_trans hm (div_le_div_of_nonneg_right (div_le_cdiv S_INT_pos) (le_of_lt hS))
-            have hle2 : ((cdiv (P.c1_hi.getD k.val 0 * ((APow.getD k.val []).getD 80 ivZero).2) S_INT : Int) : ℝ) / S_REAL ≤
+            have hle2 : ((cdiv (P.c1_hi.getD k.val 0 * ((APow.getD k.val default).atIndex 64).2) S_INT : Int) : ℝ) / S_REAL ≤
                 (wcLo : ℝ) / S_REAL :=
               div_le_div_of_nonneg_right (by exact_mod_cast hwc_int) (le_of_lt hS)
             exact le_trans (le_trans hle1 hle2) hwcLo_le
     exact lem_moment_lp (by omega) hq0 hq1 hqv hrv pts hpts0 hpts_rng a ha0 hfin
       Y_bd hY k ((e.R : ℝ) / (P.DEN_Y : ℝ)) hR_nn w hw_real_nn wc hwc_real_nn hobj hpt
 
-def checkLPRow (P : LPParams) (APow : List (List Iv)) (HHi : List (List Int))
-    (YTab YRTab : List (List Int)) (m : Nat) (row : List LPEntry) : Bool :=
-  let Ym := YTab.getD m []
-  let YRm := YRTab.getD m []
-  let Ynext := YTab.getD (m + 1) []
+def checkLPRow (P : LPParams) (APow : List BoundsColumn) (HHi : List Column)
+    (YTab YRTab : MomentTable) (m : Nat) (row : List LPEntry) : Bool :=
+  let Ym := YTab m
+  let YRm := YRTab m
+  let Ynext := YTab (m + 1)
   ((List.range 8).all fun k =>
     let e := row.getD k default
     checkLPEntry P APow HHi Ym k e && YRm.getD k 0 == e.R) &&
   (List.range 8).all fun k =>
     let yn := Ynext.getD k 0
     (List.range (m + 1)).all fun m1 =>
-      ((YRTab.getD m1 []).getD k 0) * ((YTab.getD (m - m1) []).getD k 0) ≤ yn * P.DEN_Y
+      ((YRTab m1).getD k 0) * ((YTab (m - m1)).getD k 0) ≤ yn * P.DEN_Y
 
-def checkLPChunk (P : LPParams) (APow : List (List Iv)) (HHi : List (List Int))
-    (YTab YRTab : List (List Int)) (mStart : Nat) (rows : List (List LPEntry)) : Bool :=
+def checkLPChunk (P : LPParams) (APow : List BoundsColumn) (HHi : List Column)
+    (YTab YRTab : MomentTable) (mStart : Nat) (rows : List (List LPEntry)) : Bool :=
   (List.range rows.length).all fun idx =>
     checkLPRow P APow HHi YTab YRTab (mStart + idx) (rows.getD idx [])
 
 theorem lp_tables_sound {q v : ℝ} {pts : Fin 8 → ℝ} {P : LPParams}
-    {APow : List (List Iv)} {HHi : List (List Int)} {YTab YRTab : List (List Int)}
+    {APow : List BoundsColumn} {HHi : List Column} {YTab YRTab : MomentTable}
     (hq0 : 0 < q) (hq1 : q < 1 / 2) (hqv : q * v < 1) (hrv : (1 - q)⁻¹ < v)
     (hpts0 : pts ⟨0, by omega⟩ = (1 - q)⁻¹)
     (hpts_rng : ∀ k : Fin 8, k.val ≠ 0 → (1 - q)⁻¹ < pts k ∧ pts k < v)
     (hP : LPParamsOk q v pts P)
-    (hAPow : ∀ i : Fin 8, ∀ j ≤ 80,
-      ivMem ((pts i / v) ^ j) ((APow.getD i.val []).getD j ivZero) ∧
-      0 ≤ ((APow.getD i.val []).getD j ivZero).1)
-    (hHHi : ∀ k : Fin 8, ∀ j ≤ 80, H_kern q v pts k j ≤ (((HHi.getD k.val []).getD j 0 : Int) : ℝ) / S_REAL)
-    (hSmallY : ∀ F : PlaneForest, F.size ≤ 7 → ∀ k : Fin 8,
-      Y_pt (wCoeff q F) (pts k) v ≤ ((YTab.getD F.size []).getD k.val 0 : ℝ) / (P.DEN_Y : ℝ))
-    (hSmallYR : ∀ F : PlaneForest, F.size ≤ 6 → ∀ k : Fin 8,
-      Y_pt (R_coeff q (wCoeff q F)) (pts k) v ≤ ((YRTab.getD F.size []).getD k.val 0 : ℝ) / (P.DEN_Y : ℝ))
-    (hRows : ∀ m, 7 ≤ m → m < 135 → ∃ row, checkLPRow P APow HHi YTab YRTab m row = true) :
+    (hAPow : ∀ i : Fin 8, ∀ j ≤ 64,
+      ivMem ((pts i / v) ^ j) ((APow.getD i.val default).atIndex j) ∧
+      0 ≤ ((APow.getD i.val default).atIndex j).1)
+    (hHHi : ∀ k : Fin 8, ∀ j ≤ 64, H_kern q v pts k j ≤ (((HHi.getD k.val default).atIndex j : Int) : ℝ) / S_REAL)
+    (hSmallY : ∀ F : PlaneForest, F.size ≤ 10 → ∀ k : Fin 8,
+      Y_pt (wCoeff q F) (pts k) v ≤ ((YTab F.size).getD k.val 0 : ℝ) / (P.DEN_Y : ℝ))
+    (hSmallYR : ∀ F : PlaneForest, F.size ≤ 9 → ∀ k : Fin 8,
+      Y_pt (R_coeff q (wCoeff q F)) (pts k) v ≤ ((YRTab F.size).getD k.val 0 : ℝ) / (P.DEN_Y : ℝ))
+    (hRows : ∀ m, 10 ≤ m → m < 135 → ∃ row, checkLPRow P APow HHi YTab YRTab m row = true) :
     (∀ F : PlaneForest, F.size ≤ 135 → ∀ k : Fin 8,
-      Y_pt (wCoeff q F) (pts k) v ≤ ((YTab.getD F.size []).getD k.val 0 : ℝ) / (P.DEN_Y : ℝ)) ∧
+      Y_pt (wCoeff q F) (pts k) v ≤ ((YTab F.size).getD k.val 0 : ℝ) / (P.DEN_Y : ℝ)) ∧
     (∀ F : PlaneForest, F.size < 135 → ∀ k : Fin 8,
-      Y_pt (R_coeff q (wCoeff q F)) (pts k) v ≤ ((YRTab.getD F.size []).getD k.val 0 : ℝ) / (P.DEN_Y : ℝ)) := by
+      Y_pt (R_coeff q (wCoeff q F)) (pts k) v ≤ ((YRTab F.size).getD k.val 0 : ℝ) / (P.DEN_Y : ℝ)) := by
   have hDY : (0 : ℝ) < (P.DEN_Y : ℝ) := by exact_mod_cast hP.1
   have hv_pos : 0 < v := lt_trans (inv_pos.mpr (by linarith)) hrv
   have hpts_pos : ∀ k : Fin 8, 0 < pts k := fun k => by
@@ -785,19 +806,19 @@ theorem lp_tables_sound {q v : ℝ} {pts : Fin 8 → ℝ} {P : LPParams}
     · exact le_of_lt (hpts_rng k hk0).2
   have hmain : ∀ m ≤ 135,
       (∀ F : PlaneForest, F.size = m → ∀ k : Fin 8,
-        Y_pt (wCoeff q F) (pts k) v ≤ ((YTab.getD m []).getD k.val 0 : ℝ) / (P.DEN_Y : ℝ)) ∧
+        Y_pt (wCoeff q F) (pts k) v ≤ ((YTab m).getD k.val 0 : ℝ) / (P.DEN_Y : ℝ)) ∧
       (m < 135 → ∀ F : PlaneForest, F.size = m → ∀ k : Fin 8,
-        Y_pt (R_coeff q (wCoeff q F)) (pts k) v ≤ ((YRTab.getD m []).getD k.val 0 : ℝ) / (P.DEN_Y : ℝ)) := by
+        Y_pt (R_coeff q (wCoeff q F)) (pts k) v ≤ ((YRTab m).getD k.val 0 : ℝ) / (P.DEN_Y : ℝ)) := by
     intro m
     induction m using Nat.strong_induction_on with
     | ind m ih =>
       intro hm
       have hYm : ∀ F : PlaneForest, F.size = m → ∀ k : Fin 8,
-          Y_pt (wCoeff q F) (pts k) v ≤ ((YTab.getD m []).getD k.val 0 : ℝ) / (P.DEN_Y : ℝ) := by
-        by_cases hle7 : m ≤ 7
+          Y_pt (wCoeff q F) (pts k) v ≤ ((YTab m).getD k.val 0 : ℝ) / (P.DEN_Y : ℝ) := by
+        by_cases hle7 : m ≤ 10
         · intro F hF k; rw [← hF]; exact hSmallY F (by omega) k
         · intro F hF k
-          have hm1 : 7 ≤ m - 1 := by omega
+          have hm1 : 10 ≤ m - 1 := by omega
           rcases hRows (m - 1) hm1 (by omega) with ⟨row, hrow⟩
           unfold checkLPRow at hrow
           simp only [Bool.and_eq_true, List.all_eq_true, List.mem_range, decide_eq_true_eq] at hrow
@@ -819,17 +840,17 @@ theorem lp_tables_sound {q v : ℝ} {pts : Fin 8 → ℝ} {P : LPParams}
             have hmul := mul_le_mul hL_bd hC_bd hC_nn (le_trans hL_nn hL_bd)
             have hupd := hrow.2 k.val k.isLt L.size (by omega)
             rw [show m - 1 + 1 = m by omega, show m - 1 - L.size = C.size by omega] at hupd
-            have hupdR : (((YRTab.getD L.size []).getD k.val 0 * (YTab.getD C.size []).getD k.val 0 : Int) : ℝ) ≤
-                (((YTab.getD m []).getD k.val 0 * P.DEN_Y : Int) : ℝ) := by exact_mod_cast hupd
+            have hupdR : (((YRTab L.size).getD k.val 0 * (YTab C.size).getD k.val 0 : Int) : ℝ) ≤
+                (((YTab m).getD k.val 0 * P.DEN_Y : Int) : ℝ) := by exact_mod_cast hupd
             push_cast at hupdR
-            have hstep : (((YRTab.getD L.size []).getD k.val 0 : ℝ) / (P.DEN_Y : ℝ)) *
-                (((YTab.getD C.size []).getD k.val 0 : ℝ) / (P.DEN_Y : ℝ)) ≤
-                ((YTab.getD m []).getD k.val 0 : ℝ) / (P.DEN_Y : ℝ) := by
+            have hstep : (((YRTab L.size).getD k.val 0 : ℝ) / (P.DEN_Y : ℝ)) *
+                (((YTab C.size).getD k.val 0 : ℝ) / (P.DEN_Y : ℝ)) ≤
+                ((YTab m).getD k.val 0 : ℝ) / (P.DEN_Y : ℝ) := by
               rw [div_mul_div_comm, div_le_div_iff₀ (mul_pos hDY hDY) hDY]
               nlinarith only [hupdR, hDY]
             rw [hprod]; exact le_trans hmul hstep
       refine ⟨hYm, fun hlt F hF k => ?_⟩
-      by_cases hle6 : m ≤ 6
+      by_cases hle6 : m ≤ 9
       · rw [← hF]; exact hSmallYR F (by omega) k
       · rcases hRows m (by omega) hlt with ⟨row, hrow⟩
         unfold checkLPRow at hrow
@@ -842,16 +863,16 @@ theorem lp_tables_sound {q v : ℝ} {pts : Fin 8 → ℝ} {P : LPParams}
     fun F hF k => (hmain F.size (by omega)).2 hF F rfl k⟩
 
 
-def checkRhoPowLo (rhoLo : Int) (rhoPowLo : List Int) : Bool :=
+def checkRhoPowLo (rhoLo : Int) (rhoPowLo : Column) : Bool :=
   0 ≤ rhoLo &&
-  rhoPowLo.getD 0 0 == S_INT &&
+  rhoPowLo.atIndex 0 == S_INT &&
   (List.range 271).all fun j =>
-    rhoPowLo.getD (j + 1) 0 == fdiv (rhoPowLo.getD j 0 * rhoLo) S_INT
+    rhoPowLo.atIndex (j + 1) == fdiv (rhoPowLo.atIndex j * rhoLo) S_INT
 
-lemma checkRhoPowLo_sound {rho_last : ℝ} {rhoLo : Int} {rhoPowLo : List Int}
+lemma checkRhoPowLo_sound {rho_last : ℝ} {rhoLo : Int} {rhoPowLo : Column}
     (hrho : (rhoLo : ℝ) / S_REAL ≤ rho_last)
     (hchk : checkRhoPowLo rhoLo rhoPowLo = true) :
-    ∀ j ≤ 271, 0 ≤ rhoPowLo.getD j 0 ∧ ((rhoPowLo.getD j 0 : Int) : ℝ) / S_REAL ≤ rho_last ^ j := by
+    ∀ j ≤ 271, 0 ≤ rhoPowLo.atIndex j ∧ ((rhoPowLo.atIndex j : Int) : ℝ) / S_REAL ≤ rho_last ^ j := by
   have hS := S_REAL_pos
   unfold checkRhoPowLo at hchk
   simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, List.all_eq_true, List.mem_range] at hchk
@@ -866,45 +887,45 @@ lemma checkRhoPowLo_sound {rho_last : ℝ} {rhoLo : Int} {rhoPowLo : List Int}
   | succ m ih =>
     have hprev := ih (by omega)
     rw [hstep m (by omega), pow_succ]
-    have hnn : 0 ≤ fdiv (rhoPowLo.getD m 0 * rhoLo) S_INT := by
+    have hnn : 0 ≤ fdiv (rhoPowLo.atIndex m * rhoLo) S_INT := by
       unfold fdiv; exact Int.ediv_nonneg (Int.mul_nonneg hprev.1 hlo0) (le_of_lt S_INT_pos)
     refine ⟨hnn, ?_⟩
-    have hf := fdiv_le_div (a := rhoPowLo.getD m 0 * rhoLo) S_INT_pos
-    have hrew : (((rhoPowLo.getD m 0 * rhoLo : Int) : ℝ) / S_REAL) / S_REAL =
-        ((rhoPowLo.getD m 0 : Int) : ℝ) / S_REAL * ((rhoLo : ℝ) / S_REAL) := by
+    have hf := fdiv_le_div (a := rhoPowLo.atIndex m * rhoLo) S_INT_pos
+    have hrew : (((rhoPowLo.atIndex m * rhoLo : Int) : ℝ) / S_REAL) / S_REAL =
+        ((rhoPowLo.atIndex m : Int) : ℝ) / S_REAL * ((rhoLo : ℝ) / S_REAL) := by
       push_cast; unfold S_REAL; ring
     calc
-      ((fdiv (rhoPowLo.getD m 0 * rhoLo) S_INT : Int) : ℝ) / S_REAL
-        ≤ (((rhoPowLo.getD m 0 * rhoLo : Int) : ℝ) / S_REAL) / S_REAL :=
+      ((fdiv (rhoPowLo.atIndex m * rhoLo) S_INT : Int) : ℝ) / S_REAL
+        ≤ (((rhoPowLo.atIndex m * rhoLo : Int) : ℝ) / S_REAL) / S_REAL :=
           div_le_div_of_nonneg_right hf (le_of_lt hS)
-      _ = ((rhoPowLo.getD m 0 : Int) : ℝ) / S_REAL * ((rhoLo : ℝ) / S_REAL) := hrew
+      _ = ((rhoPowLo.atIndex m : Int) : ℝ) / S_REAL * ((rhoLo : ℝ) / S_REAL) := hrew
       _ ≤ rho_last ^ m * rho_last := mul_le_mul hprev.2 hrho hloR (pow_nonneg hrho0 m)
 
-def checkKtTables (DEN_Y Kt_num Kt_den : Int) (YTab YRTab : List (List Int)) (rhoPowLo : List Int) : Bool :=
+def checkKtTables (DEN_Y Kt_num Kt_den : Int) (YTab YRTab : MomentTable) (rhoPowLo : Column) : Bool :=
   0 < DEN_Y && 0 < Kt_num && 0 < Kt_den && Kt_num ≤ Kt_den &&
   ((List.range 136).all fun j =>
-    (YTab.getD j []).getD 0 0 * S_INT ≤ rhoPowLo.getD j 0 * DEN_Y) &&
+    (YTab j).getD 0 0 * S_INT ≤ rhoPowLo.atIndex j * DEN_Y) &&
   ((List.range 135).all fun j =>
-    (YRTab.getD j []).getD 0 0 * S_INT ≤ rhoPowLo.getD (j + 1) 0 * DEN_Y) &&
-  ((YTab.getD 135 []).getD 0 0 * S_INT * Kt_den ≤ Kt_num * rhoPowLo.getD 135 0 * DEN_Y) &&
+    (YRTab j).getD 0 0 * S_INT ≤ rhoPowLo.atIndex (j + 1) * DEN_Y) &&
+  ((YTab 135).getD 0 0 * S_INT * Kt_den ≤ Kt_num * rhoPowLo.atIndex 135 * DEN_Y) &&
   (List.range 135).all fun m1 =>
-    let yr := (YRTab.getD m1 []).getD 0 0
+    let yr := (YRTab m1).getD 0 0
     (List.range 135).all fun m2 =>
       if 135 ≤ m1 + 1 + m2 then
-        yr * (YTab.getD m2 []).getD 0 0 * S_INT * Kt_den ≤
-          Kt_num * rhoPowLo.getD (m1 + 1 + m2) 0 * DEN_Y * DEN_Y
+        yr * (YTab m2).getD 0 0 * S_INT * Kt_den ≤
+          Kt_num * rhoPowLo.atIndex (m1 + 1 + m2) * DEN_Y * DEN_Y
       else true
 
 theorem kt_tables_sound {q v : ℝ} {pts : Fin 8 → ℝ} {DEN_Y Kt_num Kt_den : Int}
-    {YTab YRTab : List (List Int)} {rhoPowLo : List Int} {Y_tail : ℝ}
+    {YTab YRTab : MomentTable} {rhoPowLo : Column} {Y_tail : ℝ}
     (hq0 : 0 < q) (hq1 : q < 1 / 2) (hqv : q * v < 1)
     (hpts0 : pts ⟨0, by omega⟩ = (1 - q)⁻¹)
     (hs7_gt : (1 - q)⁻¹ < pts ⟨7, by omega⟩) (hs7_lt : pts ⟨7, by omega⟩ < v)
     (hY0 : ∀ F : PlaneForest, F.size ≤ 135 →
-      Y_pt (wCoeff q F) (1 - q)⁻¹ v ≤ ((YTab.getD F.size []).getD 0 0 : ℝ) / (DEN_Y : ℝ))
+      Y_pt (wCoeff q F) (1 - q)⁻¹ v ≤ ((YTab F.size).getD 0 0 : ℝ) / (DEN_Y : ℝ))
     (hYR0 : ∀ F : PlaneForest, F.size < 135 →
-      Y_pt (R_coeff q (wCoeff q F)) (1 - q)⁻¹ v ≤ ((YRTab.getD F.size []).getD 0 0 : ℝ) / (DEN_Y : ℝ))
-    (hRhoPow : ∀ j ≤ 271, ((rhoPowLo.getD j 0 : Int) : ℝ) / S_REAL ≤
+      Y_pt (R_coeff q (wCoeff q F)) (1 - q)⁻¹ v ≤ ((YRTab F.size).getD 0 0 : ℝ) / (DEN_Y : ℝ))
+    (hRhoPow : ∀ j ≤ 271, ((rhoPowLo.atIndex j : Int) : ℝ) / S_REAL ≤
       (((1 - q * pts ⟨7, by omega⟩)⁻¹ / (1 - q * v)⁻¹) *
         (1 + ((1 - q)⁻¹ - 1) * pts ⟨7, by omega⟩ / (pts ⟨7, by omega⟩ - (1 - q)⁻¹)) /
         (1 + ((1 - q)⁻¹ - 1) * v / (v - (1 - q)⁻¹))) ^ j)
@@ -949,42 +970,42 @@ theorem kt_tables_sound {q v : ℝ} {pts : Fin 8 → ℝ} {DEN_Y Kt_num Kt_den :
   have hKtN : (0 : ℝ) < (Kt_num : ℝ) := by exact_mod_cast hKtN_i
   have hKtD : (0 : ℝ) < (Kt_den : ℝ) := by exact_mod_cast hKtD_i
   refine lem_geom_tail_Kt hq0 hq1 hqv hs7_gt hs7_lt 135 (by omega)
-    (fun j => ((YTab.getD j []).getD 0 0 : ℝ) / (DEN_Y : ℝ))
-    (fun j => ((YRTab.getD j []).getD 0 0 : ℝ) / (DEN_Y : ℝ))
+    (fun j => ((YTab j).getD 0 0 : ℝ) / (DEN_Y : ℝ))
+    (fun j => ((YRTab j).getD 0 0 : ℝ) / (DEN_Y : ℝ))
     ((Kt_num : ℝ) / (Kt_den : ℝ)) Y_tail
     (div_pos hKtN hKtD) ((div_le_one hKtD).mpr (by exact_mod_cast hKt_le))
     hYt_lt1 hY0 hYR0 hc0_le1 ?_ ?_ hrho_lt1 ?_ ?_ hYt_ge hKt_contr
   · intro j hj
-    have h1 : (((YTab.getD j []).getD 0 0 * S_INT : Int) : ℝ) ≤ ((rhoPowLo.getD j 0 * DEN_Y : Int) : ℝ) := by
+    have h1 : (((YTab j).getD 0 0 * S_INT : Int) : ℝ) ≤ ((rhoPowLo.atIndex j * DEN_Y : Int) : ℝ) := by
       exact_mod_cast hY_rho_i j (by omega)
     push_cast at h1
-    have h2 : ((YTab.getD j []).getD 0 0 : ℝ) / (DEN_Y : ℝ) ≤ ((rhoPowLo.getD j 0 : Int) : ℝ) / S_REAL := by
+    have h2 : ((YTab j).getD 0 0 : ℝ) / (DEN_Y : ℝ) ≤ ((rhoPowLo.atIndex j : Int) : ℝ) / S_REAL := by
       rw [div_le_div_iff₀ hDY hS]; unfold S_REAL; exact h1
     exact le_trans h2 (hRhoPow j (by omega))
   · intro j hj
-    have h1 : (((YRTab.getD j []).getD 0 0 * S_INT : Int) : ℝ) ≤ ((rhoPowLo.getD (j + 1) 0 * DEN_Y : Int) : ℝ) := by
+    have h1 : (((YRTab j).getD 0 0 * S_INT : Int) : ℝ) ≤ ((rhoPowLo.atIndex (j + 1) * DEN_Y : Int) : ℝ) := by
       exact_mod_cast hYR_rho_i j (by omega)
     push_cast at h1
-    have h2 : ((YRTab.getD j []).getD 0 0 : ℝ) / (DEN_Y : ℝ) ≤ ((rhoPowLo.getD (j + 1) 0 : Int) : ℝ) / S_REAL := by
+    have h2 : ((YRTab j).getD 0 0 : ℝ) / (DEN_Y : ℝ) ≤ ((rhoPowLo.atIndex (j + 1) : Int) : ℝ) / S_REAL := by
       rw [div_le_div_iff₀ hDY hS]; unfold S_REAL; exact h1
     exact le_trans h2 (hRhoPow (j + 1) (by omega))
-  · have h1 : (((YTab.getD 135 []).getD 0 0 * S_INT * Kt_den : Int) : ℝ) ≤
-        ((Kt_num * rhoPowLo.getD 135 0 * DEN_Y : Int) : ℝ) := by exact_mod_cast hBase_i
+  · have h1 : (((YTab 135).getD 0 0 * S_INT * Kt_den : Int) : ℝ) ≤
+        ((Kt_num * rhoPowLo.atIndex 135 * DEN_Y : Int) : ℝ) := by exact_mod_cast hBase_i
     push_cast at h1
-    have h2 : ((YTab.getD 135 []).getD 0 0 : ℝ) / (DEN_Y : ℝ) ≤
-        ((Kt_num : ℝ) / (Kt_den : ℝ)) * (((rhoPowLo.getD 135 0 : Int) : ℝ) / S_REAL) := by
+    have h2 : ((YTab 135).getD 0 0 : ℝ) / (DEN_Y : ℝ) ≤
+        ((Kt_num : ℝ) / (Kt_den : ℝ)) * (((rhoPowLo.atIndex 135 : Int) : ℝ) / S_REAL) := by
       rw [div_mul_div_comm, div_le_div_iff₀ hDY (mul_pos hKtD hS)]
       unfold S_REAL; linarith only [h1]
     exact le_trans h2 (mul_le_mul_of_nonneg_left (hRhoPow 135 (by omega)) (div_nonneg (le_of_lt hKtN) (le_of_lt hKtD)))
   · intro m1 hm1 m2 hm2 hge
     have hc := hConv_i m1 hm1 m2 hm2
     simp only [hge, ↓reduceIte, decide_eq_true_eq] at hc
-    have h1 : (((YRTab.getD m1 []).getD 0 0 * (YTab.getD m2 []).getD 0 0 * S_INT * Kt_den : Int) : ℝ) ≤
-        ((Kt_num * rhoPowLo.getD (m1 + 1 + m2) 0 * DEN_Y * DEN_Y : Int) : ℝ) := by exact_mod_cast hc
+    have h1 : (((YRTab m1).getD 0 0 * (YTab m2).getD 0 0 * S_INT * Kt_den : Int) : ℝ) ≤
+        ((Kt_num * rhoPowLo.atIndex (m1 + 1 + m2) * DEN_Y * DEN_Y : Int) : ℝ) := by exact_mod_cast hc
     push_cast at h1
-    have h2 : (((YRTab.getD m1 []).getD 0 0 : ℝ) / (DEN_Y : ℝ)) *
-        (((YTab.getD m2 []).getD 0 0 : ℝ) / (DEN_Y : ℝ)) ≤
-        ((Kt_num : ℝ) / (Kt_den : ℝ)) * (((rhoPowLo.getD (m1 + 1 + m2) 0 : Int) : ℝ) / S_REAL) := by
+    have h2 : (((YRTab m1).getD 0 0 : ℝ) / (DEN_Y : ℝ)) *
+        (((YTab m2).getD 0 0 : ℝ) / (DEN_Y : ℝ)) ≤
+        ((Kt_num : ℝ) / (Kt_den : ℝ)) * (((rhoPowLo.atIndex (m1 + 1 + m2) : Int) : ℝ) / S_REAL) := by
       rw [div_mul_div_comm, div_mul_div_comm, div_le_div_iff₀ (mul_pos hDY hDY) (mul_pos hKtD hS)]
       unfold S_REAL; linarith only [h1]
     exact le_trans h2 (mul_le_mul_of_nonneg_left (hRhoPow (m1 + 1 + m2) (by omega)) (div_nonneg (le_of_lt hKtN) (le_of_lt hKtD)))
@@ -1143,23 +1164,23 @@ lemma envSupLo_sound {A_w lam : Fin 7 → ℝ} {A_lo : List Int} {lamLoTab : Lis
     _ = ((A_lo.getD i.val 0 : Int) : ℝ) / S_REAL * ((((lamLoTab.getD i.val []).getD m 0 : Int) : ℝ) / S_REAL) := hrew
     _ ≤ A_w i * lam i ^ m := mul_le_mul hAi.2 hli.2 hliR hA_nn
 
-def checkEnvelopeMid (c_iv : Iv) (DEN_Y : Int) (A_lo : List Int) (lamLoTab YTab : List (List Int)) : Bool :=
+def checkEnvelopeMid (c_iv : Iv) (DEN_Y : Int) (A_lo : List Int) (lamLoTab : List (List Int)) (YTab : MomentTable) : Bool :=
   0 < DEN_Y &&
   (List.range 136).all fun m =>
-    let ym := (YTab.getD m []).getD 0 0
+    let ym := (YTab m).getD 0 0
     let y_hi := cdiv (ym * S_INT) DEN_Y
     0 ≤ ym && ym ≤ DEN_Y && deficitOkY c_iv y_hi &&
     deficitHiOfY c_iv y_hi ≤ envSupLo A_lo lamLoTab m
 
 lemma checkEnvelopeMid_sound {q v : ℝ} {c_iv : Iv} {DEN_Y : Int}
-    {A_w lam : Fin 7 → ℝ} {A_lo : List Int} {lamLoTab YTab : List (List Int)}
+    {A_w lam : Fin 7 → ℝ} {A_lo : List Int} {lamLoTab : List (List Int)} {YTab : MomentTable}
     (hq0 : 0 < q) (hq1 : q < 1 / 2) (hrv : (1 - q)⁻¹ < v)
     (hc_mem : ivMem (((1 - q)⁻¹ - 1) * v / (v - (1 - q)⁻¹)) c_iv) (hc_lo : 0 ≤ c_iv.1)
     (hA : ∀ i : Fin 7, 0 ≤ A_lo.getD i.val 0 ∧ ((A_lo.getD i.val 0 : Int) : ℝ) / S_REAL ≤ A_w i)
     (hlamTab : ∀ i : Fin 7, ∀ m ≤ 135,
       0 ≤ (lamLoTab.getD i.val []).getD m 0 ∧ (((lamLoTab.getD i.val []).getD m 0 : Int) : ℝ) / S_REAL ≤ lam i ^ m)
     (hY0 : ∀ F : PlaneForest, F.size ≤ 135 →
-      Y_pt (wCoeff q F) (1 - q)⁻¹ v ≤ ((YTab.getD F.size []).getD 0 0 : ℝ) / (DEN_Y : ℝ))
+      Y_pt (wCoeff q F) (1 - q)⁻¹ v ≤ ((YTab F.size).getD 0 0 : ℝ) / (DEN_Y : ℝ))
     (hchk : checkEnvelopeMid c_iv DEN_Y A_lo lamLoTab YTab = true) :
     ∀ L : PlaneForest, L.size ≤ 135 →
       let r := (1 - q)⁻¹
@@ -1179,17 +1200,17 @@ lemma checkEnvelopeMid_sound {q v : ℝ} {c_iv : Iv} {DEN_Y : Int}
   rcases hall L.size (by omega) with ⟨⟨⟨_, _⟩, hok⟩, hdef_le⟩
   have hy_nn : 0 ≤ Y_pt (wCoeff q L) (1 - q)⁻¹ v := div_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg
   have hy_le : Y_pt (wCoeff q L) (1 - q)⁻¹ v ≤
-      ((cdiv ((YTab.getD L.size []).getD 0 0 * S_INT) DEN_Y : Int) : ℝ) / S_REAL := by
+      ((cdiv ((YTab L.size).getD 0 0 * S_INT) DEN_Y : Int) : ℝ) / S_REAL := by
     have h1 := hY0 L hL
-    have hc := div_le_cdiv (a := (YTab.getD L.size []).getD 0 0 * S_INT) hDY_i
-    have hrew : ((YTab.getD L.size []).getD 0 0 : ℝ) / (DEN_Y : ℝ) =
-        (((YTab.getD L.size []).getD 0 0 * S_INT : Int) : ℝ) / (DEN_Y : ℝ) / S_REAL := by
+    have hc := div_le_cdiv (a := (YTab L.size).getD 0 0 * S_INT) hDY_i
+    have hrew : ((YTab L.size).getD 0 0 : ℝ) / (DEN_Y : ℝ) =
+        (((YTab L.size).getD 0 0 * S_INT : Int) : ℝ) / (DEN_Y : ℝ) / S_REAL := by
       have hSne : (S_INT : ℝ) ≠ 0 := ne_of_gt hS
       push_cast; unfold S_REAL; field_simp [hSne, ne_of_gt hDY]
     rw [hrew] at h1
     exact le_trans h1 (div_le_div_of_nonneg_right hc (le_of_lt hS))
   have h1 := deficitHiOfY_sound hc_pos hc_mem hc_lo hy_nn hy_le hok
-  have h2 : ((deficitHiOfY c_iv (cdiv ((YTab.getD L.size []).getD 0 0 * S_INT) DEN_Y) : Int) : ℝ) / S_REAL ≤
+  have h2 : ((deficitHiOfY c_iv (cdiv ((YTab L.size).getD 0 0 * S_INT) DEN_Y) : Int) : ℝ) / S_REAL ≤
       ((envSupLo A_lo lamLoTab L.size : Int) : ℝ) / S_REAL :=
     div_le_div_of_nonneg_right (by exact_mod_cast hdef_le) (le_of_lt hS)
   exact le_trans (le_trans h1 h2) (envSupLo_sound hA hlamTab hL)
@@ -1387,7 +1408,7 @@ def smallSavingsRowEntry (c_iv : Iv) (A_lo : List Int) (lamLoTab y0Table rhoMirT
 
 def checkSmallDeltaAndMargin (c_iv X_final_iv : Iv) (A_lo A_hi mu_hi_int : List Int)
     (lamLoTab y0Table rhoMirTable : List (List Int)) : Bool :=
-  let rowRes := (List.range 10).map (smallSavingsRowEntry c_iv A_lo lamLoTab y0Table rhoMirTable)
+  let rowRes := (List.range 11).map (smallSavingsRowEntry c_iv A_lo lamLoTab y0Table rhoMirTable)
   let allRowsOk := rowRes.all (fun p => p.1)
   let savingsLo := rowRes.foldl (fun acc p => acc + p.2) 0
   let costHi := (List.range 7).foldl (fun acc i => acc + cdiv (A_hi.getD i 0 * mu_hi_int.getD i 0) S_INT) 0
@@ -1441,9 +1462,9 @@ private lemma smallSavingsRow_foldl_sound (c_iv : Iv) (env_m : Int) (pairs : Lis
       linarith only [hstep.2.2, hacc_eq, hterm]
 
 private lemma finset_sum_smallForests (g : PlaneForest → ℝ) :
-    ∑ F ∈ smallForestsFinset 9, g F =
-      ∑ m ∈ Finset.range 10, ((canonForests m).map g).sum := by
-  have hnd_all : (smallForestsList 9).Nodup := by
+    ∑ F ∈ smallForestsFinset 10, g F =
+      ∑ m ∈ Finset.range 11, ((canonForests m).map g).sum := by
+  have hnd_all : (smallForestsList 10).Nodup := by
     unfold smallForestsList
     rw [List.nodup_flatMap]
     refine ⟨fun m _ => nodup_canonForests m, ?_⟩
@@ -1469,12 +1490,12 @@ private lemma finset_sum_smallForests (g : PlaneForest → ℝ) :
     | succ k ih =>
       rw [List.range_succ, List.map_append, List.map_singleton, List.sum_append, List.sum_singleton,
           Finset.sum_range_succ, ih]
-  exact hsum_range 10
+  exact hsum_range 11
 
 theorem envelope_and_margin_sound {z q v rho_last K_t Y_tail : ℝ}
     {c_iv X_final_iv : Iv} {DEN_Y Kt_hi Y_tail_hi : Int}
     {A_w lam mu_hi : Fin 7 → ℝ} {A_lo A_hi mu_hi_int lamOverRhoLo : List Int}
-    {geRhoMask : List Bool} {lamLoTab YTab y0Table rhoMirTable : List (List Int)}
+    {geRhoMask : List Bool} {lamLoTab : List (List Int)} {YTab : MomentTable} {y0Table rhoMirTable : List (List Int)}
     (hq0 : 0 < q) (hq1 : q < 1 / 2) (hqv : q * v < 1) (hrv : (1 - q)⁻¹ < v)
     (hc_mem : ivMem (((1 - q)⁻¹ - 1) * v / (v - (1 - q)⁻¹)) c_iv) (hc_lo : 0 ≤ c_iv.1)
     (hX_ge1 : 1 ≤ z * (1 - q * v)⁻¹ * (1 + ((1 - q)⁻¹ - 1) * v / (v - (1 - q)⁻¹)) / rhoDom)
@@ -1492,11 +1513,11 @@ theorem envelope_and_margin_sound {z q v rho_last K_t Y_tail : ℝ}
       rho_last ≤ lam i ∧ 0 ≤ lamOverRhoLo.getD i.val 0 ∧
       ((lamOverRhoLo.getD i.val 0 : Int) : ℝ) / S_REAL ≤ lam i / rho_last)
     (hY0 : ∀ F : PlaneForest, F.size ≤ 135 →
-      Y_pt (wCoeff q F) (1 - q)⁻¹ v ≤ ((YTab.getD F.size []).getD 0 0 : ℝ) / (DEN_Y : ℝ))
+      Y_pt (wCoeff q F) (1 - q)⁻¹ v ≤ ((YTab F.size).getD 0 0 : ℝ) / (DEN_Y : ℝ))
     (hKt_bd : ∀ F : PlaneForest, 135 ≤ F.size → Y_pt (wCoeff q F) (1 - q)⁻¹ v ≤ K_t * rho_last ^ F.size)
-    (hy0_ok : ∀ m ≤ 9, List.Forall₂ (fun (F : PlaneForest) (y0 : Int) =>
+    (hy0_ok : ∀ m ≤ 10, List.Forall₂ (fun (F : PlaneForest) (y0 : Int) =>
       Y_pt (wCoeff q F) (1 - q)⁻¹ v ≤ (y0 : ℝ) / S_REAL) (canonForests m) (y0Table.getD m []))
-    (hrhoMir_ok : ∀ m ≤ 9, List.Forall₂ (fun (F : PlaneForest) (rm : Int) =>
+    (hrhoMir_ok : ∀ m ≤ 10, List.Forall₂ (fun (F : PlaneForest) (rm : Int) =>
       DerivSummable (OF_coeff qRho F.mirror) (3 / 2) ∧
       (rm : ℝ) / S_REAL ≤ rhoDom ^ F.mirror.size *
         ((5 / 9 : ℝ) * (evalS (OF_coeff qRho F.mirror) (3 / 2)).toReal +
@@ -1506,18 +1527,18 @@ theorem envelope_and_margin_sound {z q v rho_last K_t Y_tail : ℝ}
     (hEnvTail : checkEnvelopeTail c_iv Kt_hi Y_tail_hi A_lo lamOverRhoLo geRhoMask = true)
     (hMargin : checkSmallDeltaAndMargin c_iv X_final_iv A_lo A_hi mu_hi_int lamLoTab y0Table rhoMirTable = true) :
     ∃ (deltaF rho_lo : PlaneForest → ℝ),
-      (∀ F ∈ smallForestsFinset 9, 0 ≤ deltaF F) ∧
+      (∀ F ∈ smallForestsFinset 10, 0 ≤ deltaF F) ∧
       (∀ L : PlaneForest,
         let r := (1 - q)⁻¹
         let c := (r - 1) * v / (v - r)
         let y := Y_pt (wCoeff q L) r v
         Real.log (1 + c * y / (1 + c * (1 - y))) ≤
-          (∑ i : Fin 7, A_w i * lam i ^ L.size) - (if L ∈ smallForestsFinset 9 then deltaF L else 0)) ∧
-      (∀ F ∈ smallForestsFinset 9, ∀ ε : ℝ, 0 < ε →
+          (∑ i : Fin 7, A_w i * lam i ^ L.size) - (if L ∈ smallForestsFinset 10 then deltaF L else 0)) ∧
+      (∀ F ∈ smallForestsFinset 10, ∀ ε : ℝ, 0 < ε →
         ∃ w₀ : ℝ, 0 < w₀ ∧ w₀ < 1 / 2 ∧ ∀ w : ℝ, w₀ < w → w < 1 / 2 →
           rho_lo F - ε ≤
             (∑' p : PlaneForest × PlaneForest, domWeight w p * (countRightSib F.mirror p.1 + countRightSib F.mirror p.2.mirror)) / S2_re w) ∧
-      ((∑ i : Fin 7, A_w i * mu_hi i) - (∑ F ∈ smallForestsFinset 9, deltaF F * rho_lo F) <
+      ((∑ i : Fin 7, A_w i * mu_hi i) - (∑ F ∈ smallForestsFinset 10, deltaF F * rho_lo F) <
         Real.log (z * (1 - q * v)⁻¹ * (1 + ((1 - q)⁻¹ - 1) * v / (v - (1 - q)⁻¹)) / rhoDom)) := by
   have _ := hqv
   have hS := S_REAL_pos
@@ -1533,7 +1554,7 @@ theorem envelope_and_margin_sound {z q v rho_last K_t Y_tail : ℝ}
   unfold checkSmallDeltaAndMargin at hMargin
   simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, List.mem_map, List.mem_range] at hMargin
   rcases hMargin with ⟨hAllRows, hMargin_int⟩
-  have hRowOk : ∀ m ≤ 9,
+  have hRowOk : ∀ m ≤ 10,
       (smallSavingsRow c_iv (envSupLo A_lo lamLoTab m) (y0Table.getD m []) (rhoMirTable.getD m [])).1 = true ∧
       (y0Table.getD m []).length = (rhoMirTable.getD m []).length := by
     intro m hm
@@ -1541,7 +1562,7 @@ theorem envelope_and_margin_sound {z q v rho_last K_t Y_tail : ℝ}
     unfold smallSavingsRowEntry at h1
     simp only [Bool.and_eq_true, beq_iff_eq] at h1
     exact h1
-  have hPairProp : ∀ m ≤ 9,
+  have hPairProp : ∀ m ≤ 10,
       (∀ p ∈ (y0Table.getD m []).zip (rhoMirTable.getD m []),
         deficitOkY c_iv p.1 = true ∧ 0 ≤ p.2 ∧ 0 ≤ envSupLo A_lo lamLoTab m - deficitHiOfY c_iv p.1) ∧
       ((smallSavingsRow c_iv (envSupLo A_lo lamLoTab m) (y0Table.getD m []) (rhoMirTable.getD m [])).2 : ℝ) / S_REAL ≤
@@ -1554,8 +1575,8 @@ theorem envelope_and_margin_sound {z q v rho_last K_t Y_tail : ℝ}
     have h2 := hs.2.2
     unfold smallSavingsRow
     simpa only [Int.cast_zero, zero_div, zero_add] using h2
-  have hF_idx : ∀ F ∈ smallForestsFinset 9,
-      F.size ≤ 9 ∧
+  have hF_idx : ∀ F ∈ smallForestsFinset 10,
+      F.size ≤ 10 ∧
       deficitOkY c_iv (y0Val F) = true ∧
       0 ≤ envSupLo A_lo lamLoTab F.size - deficitHiOfY c_iv (y0Val F) ∧
       Y_pt (wCoeff q F) (1 - q)⁻¹ v ≤ (y0Val F : ℝ) / S_REAL ∧
@@ -1564,7 +1585,7 @@ theorem envelope_and_margin_sound {z q v rho_last K_t Y_tail : ℝ}
         ((5 / 9 : ℝ) * (evalS (OF_coeff qRho F.mirror) (3 / 2)).toReal +
          (1 / 6 : ℝ) * evalDerivRe (OF_coeff qRho F.mirror) (3 / 2)) := by
     intro F hF
-    have hsz : F.size ≤ 9 := mem_smallForestsList.mp (List.mem_toFinset.mp hF)
+    have hsz : F.size ≤ 10 := mem_smallForestsList.mp (List.mem_toFinset.mp hF)
     have hmem : F ∈ canonForests F.size := mem_canonForests F
     rcases List.mem_iff_getElem.mp hmem with ⟨i, hi, hFi⟩
     have hyF := forall₂_iff_get.mp (hy0_ok F.size hsz)
@@ -1591,7 +1612,7 @@ theorem envelope_and_margin_sound {z q v rho_last K_t Y_tail : ℝ}
     exact div_nonneg (by exact_mod_cast (hF_idx F hF).2.2.1) (le_of_lt hS)
   ·
     intro L
-    by_cases hL7 : L ∈ smallForestsFinset 9
+    by_cases hL7 : L ∈ smallForestsFinset 10
     · simp only [hL7, ↓reduceIte]
       have hinfo := hF_idx L hL7
       have hy_nn : 0 ≤ Y_pt (wCoeff q L) (1 - q)⁻¹ v := div_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg
@@ -1638,11 +1659,11 @@ theorem envelope_and_margin_sound {z q v rho_last K_t Y_tail : ℝ}
         push_cast; unfold S_REAL; ring
       rw [hrew] at hm
       exact le_trans hm (div_le_div_of_nonneg_right (div_le_cdiv S_INT_pos) (le_of_lt hS))
-    set rowRes := (List.range 10).map (smallSavingsRowEntry c_iv A_lo lamLoTab y0Table rhoMirTable)
+    set rowRes := (List.range 11).map (smallSavingsRowEntry c_iv A_lo lamLoTab y0Table rhoMirTable)
     have hsav_le : ((rowRes.foldl (fun acc p => acc + p.2) 0 : Int) : ℝ) / S_REAL ≤
-        ∑ F ∈ smallForestsFinset 9, deltaF F * rho_lo F := by
+        ∑ F ∈ smallForestsFinset 10, deltaF F * rho_lo F := by
       rw [finset_sum_smallForests]
-      have hfold_sav : ∀ n ≤ 10,
+      have hfold_sav : ∀ n ≤ 11,
           ((((((List.range n).map (smallSavingsRowEntry c_iv A_lo lamLoTab y0Table rhoMirTable)).foldl
             (fun acc p => acc + p.2) 0 : Int) : ℝ)) / S_REAL) =
           ∑ m ∈ Finset.range n,
@@ -1655,8 +1676,8 @@ theorem envelope_and_margin_sound {z q v rho_last K_t Y_tail : ℝ}
           rw [List.range_succ, List.map_append, List.map_singleton, List.foldl_append, List.foldl_cons, List.foldl_nil,
               Finset.sum_range_succ]
           push_cast; rw [add_div, ih (by omega)]
-      rw [show rowRes = (List.range 10).map (smallSavingsRowEntry c_iv A_lo lamLoTab y0Table rhoMirTable) from rfl,
-          hfold_sav 10 (le_refl _)]
+      rw [show rowRes = (List.range 11).map (smallSavingsRowEntry c_iv A_lo lamLoTab y0Table rhoMirTable) from rfl,
+          hfold_sav 11 (le_refl _)]
       refine Finset.sum_le_sum fun m hm => ?_
       rw [Finset.mem_range] at hm
       have hpair := (hPairProp m (by omega)).2

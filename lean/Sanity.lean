@@ -24,7 +24,7 @@ def bad : Machine := { machine with view := fun _ => [(1,0)] }
 example : bad.valid = false := by decide +kernel
 
 open Av1324C30aLB
-example : checkSmallDeltaAndMargin cIvData (1000000000000,1000000000000)
+example : checkSmallDeltaAndMargin cIvData (S_INT, S_INT)
     A_loData A_hiData mu_hi_intData lamLoTabData y0TableData rhoMirTableData = false := by
   unfold checkSmallDeltaAndMargin
   rw [savingsTable]
