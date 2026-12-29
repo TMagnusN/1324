@@ -14,8 +14,8 @@ import numpy as np
 from scipy.sparse import csr_matrix
 
 ROOT = Path(__file__).resolve().parents[1] / "lean" / "StackBound" / "Strong"
-H, S, Q = 13, 384, 80
-NUM, DEN = 6244981, 500000
+H, S, Q = 13, 768, 80
+NUM, DEN = 12477359, 1000000
 PACK, BITS = 112, 80
 HEX = re.compile(r"0x[0-9a-fA-F]+")
 
@@ -23,7 +23,7 @@ HEX = re.compile(r"0x[0-9a-fA-F]+")
 def machine():
     source = (ROOT / "Automaton.lean").read_text(encoding="utf-8")
     numbers = [int(w, 16) for w in HEX.findall(source)]
-    if len(numbers) != 170:
+    if len(numbers) != 2*S*(H+1)//64 + 2:
         raise ValueError("unexpected table shape")
     steps = np.array([(w >> (16*i)) & 65535
                       for w in numbers[:-2] for i in range(64)], dtype=np.int64)
@@ -52,6 +52,7 @@ def iterate(steps, words, iterations):
         np.sqrt(b, out=b)
         a += b
         a *= a
+        a += 1e-16 * a.max()
         if i % 50 == 0 or i == iterations:
             print(f"Iteration {i:3d}  max ratio {np.max(a/p):.12f}", flush=True)
         p = a/a.flat[0]
@@ -112,7 +113,7 @@ end StackBound.Strong
 
 def main():
     ap = ArgumentParser(description=__doc__)
-    ap.add_argument('--iterations', type=int, default=310)
+    ap.add_argument('--iterations', type=int, default=320)
     ap.add_argument('--out', type=Path)
     args = ap.parse_args()
     steps, words = machine()
@@ -133,7 +134,7 @@ def main():
     if different:
         print(f"{different} tables differ. Floating-point search can vary across platforms.")
     else:
-        print("All 48 value files match the supplied Lean sources.")
+        print(f"All {S//8} value files match the supplied Lean sources.")
 
 
 if __name__ == '__main__':
