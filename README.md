@@ -21,12 +21,14 @@ The project pins Lean and Mathlib to v4.37.1. From the repository root, run the 
 ```sh
 cd lean
 lake exe cache get
-lake build Solution
+LEAN_NUM_THREADS=3 lake build Solution
 lake env lean Audit.lean
 lake env lean Sanity.lean
 ```
 
 On Windows, `./lean/replay.ps1 -FetchCache` runs the same checks. [Audit.lean](lean/Audit.lean) prints the avoidance predicates, the theorem statements and the axioms they use. The only axioms reported are `propext`, `Classical.choice` and `Quot.sound`. [Sanity.lean](lean/Sanity.lean) checks that the verifiers reject perturbed inputs.
+
+The automaton validity proof checks eight groups of 96 states. The 192 proof files form four dependency chains to limit concurrent memory use. On a smaller machine, set `LEAN_NUM_THREADS=1` or pass `-Threads 1` to the Windows script.
 
 ## Proof sources
 
@@ -36,7 +38,11 @@ On Windows, `./lean/replay.ps1 -FetchCache` runs the same checks. [Audit.lean](l
 
 ## Reproducing the data
 
-The Lean build has no Python dependency. The optional [forest script](search/forests.py) reconstructs the integer bounds and mirror indices. The [automaton search](search/design.py) and [vector reconstruction](search/reconstruct.py) use NumPy and SciPy. The current 768-state automaton was produced by an extended search. The [automaton search](search/design.py) still describes the original 384-state design, while the vector reconstruction rebuilds and checks the current certificate directly from [Automaton.lean](lean/StackBound/Strong/Automaton.lean).
+The Lean build has no Python dependency. To check the committed upper-bound vector with Python and NumPy, run `python search/reconstruct.py --verify-only` from the repository root. This decodes all 96 files, checks the transposed tables and lookup indices, and tests all 4,915,200 inequalities with integer arithmetic. Run `python -m unittest search.test_reconstruct` for the regression tests.
+
+With SciPy installed, `python search/reconstruct.py` also reconstructs a candidate by power iteration. Rounding can vary across platforms. If any file differs, the script checks the committed vector separately. Invalid data in either vector causes a nonzero exit. Use `--out PATH` to save the candidate to an empty directory.
+
+The current 768-state automaton is in [Automaton.lean](lean/StackBound/Strong/Automaton.lean). The [original search](search/design.py) describes the earlier 384-state design. The [forest script](search/forests.py) reconstructs the lower-bound data and mirror indices.
 
 ## Attribution and license
 

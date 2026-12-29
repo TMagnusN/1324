@@ -1,7 +1,7 @@
 module
 
 public import StackBound.Strong.Data
-
+public import StackBound.Strong.Part179
 @[expose] public section
 set_option Elab.async false
 namespace StackBound.Strong

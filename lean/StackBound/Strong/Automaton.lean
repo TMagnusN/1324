@@ -703,6 +703,24 @@ theorem join {f : Nat → Bool} {a n m : Nat} (h : checkRows f a n)
   rw [← List.range'_append_1, List.all_append, h, g]
   rfl
 
-theorem legal : machine.valid = true := by decide +kernel
+private def legalAt (s : Nat) : Bool :=
+  (List.range (machine.cap + 1)).all fun d =>
+    machine.blueOK s d && machine.redOK s d
+
+-- Each kernel reduction checks 96 states. Joining the eight proofs keeps
+-- the intermediate terms for the entire automaton out of memory.
+set_option Elab.async false in
+set_option maxHeartbeats 800000 in
+theorem legal : machine.valid = true := by
+  unfold Machine.valid
+  rw [Bool.and_eq_true, List.range_eq_range']
+  refine ⟨by decide +kernel, ?_⟩
+  change checkRows legalAt 0 768
+  refine @join legalAt 0 384 384 ?_ ?_ <;>
+    refine @join legalAt _ 192 192 ?_ ?_ <;>
+    refine @join legalAt _ 96 96 ?_ ?_
+  all_goals
+    unfold checkRows
+    decide +kernel
 
 end StackBound.Strong
