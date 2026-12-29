@@ -5,16 +5,16 @@ namespace StackBound.Sanity
 open Strong
 
 -- Controls on the actual tables. None are imported into Solution.
-example : Packing.line machine routes block 6244981 500000 0 0 0 = true := by
+example : Packing.line machine routes block 12477359 1000000 0 0 0 = true := by
   decide +kernel
 
-example : Packing.line machine routes block 124899 10000 0 0 0 = false := by
+example : Packing.line machine routes block 124773 10000 0 0 0 = false := by
   decide +kernel
 
 def mismatched : Packing :=
   { block with data := fun b s i => if b then block.data b s i else 0 }
 
-example : Packing.line machine routes mismatched 6244981 500000 0 0 0 = false := by
+example : Packing.line machine routes mismatched 12477359 1000000 0 0 0 = false := by
   decide +kernel
 
 def emptyRoutes : Routes := fun _ _ => []

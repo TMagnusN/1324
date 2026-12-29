@@ -12,7 +12,7 @@ open scoped Topology
 /-- The exponential upper bound, with prefactor one. -/
 theorem solution (n : ℕ) :
     (Fintype.card {σ : Equiv.Perm (Fin n) // Avoids1324 σ} : ℝ) ≤
-      (6244981 / 500000 : ℝ)^n :=
+      (12477359 / 1000000 : ℝ)^n :=
   upper_all n
 
 /-- The Stanley–Wilf limit for 1324 exists and lies in this rational interval. -/
@@ -21,7 +21,7 @@ theorem stanley_wilf :
       (Fintype.card {σ : Equiv.Perm (Fin n) // Avoids1324 σ} : ℝ) ^ (n : ℝ)⁻¹)
       atTop (𝓝 C30) ∧
     (5379 / 500 : ℝ) ≤ C30 ∧
-    C30 ≤ (6244981 / 500000 : ℝ) ∧
+    C30 ≤ (12477359 / 1000000 : ℝ) ∧
     ∀ n : ℕ, (Fintype.card {σ : Equiv.Perm (Fin n) // Avoids1324 σ} : ℝ) ≤ C30^n := by
   have h := interval_of_bounds (by norm_num) improved_upper
       Av1324C30aLB.zActual_pos Av1324C30aLB.main_solution
